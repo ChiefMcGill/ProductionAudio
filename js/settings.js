@@ -5,7 +5,9 @@ export const defaultBgmSettings = Object.freeze({
   volume: 50,
   fadeIn: 1500,
   fadeOut: 2000,
-  loop: true
+  loop: true,
+  trimStart: 0,
+  trimEnd: null
 });
 
 export const defaultSfxSettings = Object.freeze({
@@ -13,12 +15,15 @@ export const defaultSfxSettings = Object.freeze({
   fadeIn: 0,
   fadeOut: 300,
   loop: false,
-  repeatCount: 1
+  repeatCount: 1,
+  trimStart: null,
+  trimEnd: null
 });
 
 export const defaultGlobalSettings = Object.freeze({
   crossfade: 2500,
-  masterVolume: 100
+  masterVolume: 100,
+  duckingStrength: 40
 });
 
 function openDatabase() {

@@ -94,6 +94,8 @@ main { height: calc(100vh - 74px); width: 100%; min-width: 0; overflow: hidden; 
 .bgm-card .track-meta:hover { background: rgba(141,224,194,.06); }
 .bgm-card .play-indicator { width: 10px; height: 10px; border: 2px solid var(--muted); border-radius: 50%; }
 .bgm-card.active .play-indicator { border: 0; background: var(--mint); box-shadow: 0 0 12px var(--mint); }
+.card-progress { position: absolute; z-index: 4; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255,255,255,.12); pointer-events: none; }
+.card-progress-fill { display: block; width: 0; height: 100%; background: var(--mint); transition: width .1s linear; }
 
 .sfx-grid { height: calc(100% - 44px); display: grid; grid-template-columns: repeat(auto-fill, minmax(155px, 1fr)); grid-auto-rows: minmax(96px, 1fr); gap: 9px; align-content: start; overflow-y: scroll; overflow-x: hidden; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 2px 2px 8px; }
 .sfx-button {
@@ -118,6 +120,7 @@ main { height: calc(100vh - 74px); width: 100%; min-width: 0; overflow: hidden; 
 .sfx-button.active { border-color: var(--amber); background: #29271f; box-shadow: inset 0 -3px 0 var(--amber); }
 .sfx-button.active .sfx-state { color: var(--amber); }
 .sfx-button.active::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--amber); }
+.sfx-button .card-progress-fill { background: var(--sfx-color); }
 .count { color: var(--muted); font-size: 13px; }
 
 .modal[hidden] { display: none; }
@@ -141,9 +144,23 @@ main { height: calc(100vh - 74px); width: 100%; min-width: 0; overflow: hidden; 
 .field { margin: 14px 0; }
 .field label { display: flex; justify-content: space-between; margin-bottom: 7px; color: var(--muted); font-size: 13px; }
 .field label strong { color: var(--text); }
+.field-help { margin: -7px 0 14px; color: var(--muted); font-size: 12px; }
 .field input[type="range"] { width: 100%; accent-color: var(--mint); }
 .field input[type="number"] { width: 100%; height: 44px; border: 1px solid var(--line); border-radius: 7px; background: #13171a; color: var(--text); padding: 8px 10px; }
 .field select { width: 100%; height: 44px; border: 1px solid var(--line); border-radius: 7px; background: #13171a; color: var(--text); padding: 8px 10px; }
+.trim-editor { margin-bottom: 18px; padding: 1px 12px 12px; border: 1px solid var(--line); border-radius: 8px; background: rgba(0,0,0,.12); }
+.trim-field { margin: 12px 0; }
+.trim-inputs { display: grid; grid-template-columns: minmax(0, 1fr) 92px; gap: 10px; align-items: center; }
+.trim-inputs input[type="range"] { width: 100%; accent-color: var(--mint); }
+.trim-time-input { position: relative; }
+.trim-time-input input[type="number"] { height: 36px; border: 1px solid var(--line); border-radius: 6px; background: #13171a; color: var(--text); padding: 6px 22px 6px 7px; }
+.trim-time-input span { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 11px; pointer-events: none; }
+.preview-control { border-top: 1px solid var(--line); padding-top: 12px; }
+.preview-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.preview-toolbar .button { min-height: 38px; padding: 7px 12px; }
+.preview-toolbar span { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.preview-control > input[type="range"] { width: 100%; margin: 13px 0 5px; accent-color: var(--mint); }
+.preview-range-labels { display: flex; justify-content: space-between; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
 .pad-key-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
 .pad-key-button { min-width: 0; min-height: 44px; border: 1px solid var(--line); border-radius: 7px; background: #13171a; color: var(--text); font-weight: 700; }
 .pad-key-button[aria-pressed="true"] { border-color: var(--mint); background: rgba(141,224,194,.14); color: var(--mint-strong); }

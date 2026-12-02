@@ -4,17 +4,27 @@ export class AudioEngine {
     this.masterGain = null;
     this.masterVolume = globalSettings.masterVolume ?? 100;
     this.globalCrossfade = globalSettings.crossfade ?? 2500;
+    const duckingStrength = Number(globalSettings.duckingStrength ?? 40);
+    this.duckingStrength = Number.isFinite(duckingStrength)
+      ? Math.max(0, Math.min(100, duckingStrength))
+      : 40;
     this.bufferCache = new Map();
     this.loadingBuffers = new Map();
     this.activeBgm = null;
     this.activeSfx = new Map();
+    this.previewPlayback = null;
     this.onBgmChanged = null;
     this.onSfxChanged = null;
   }
 
   setGlobalSettings(settings) {
     this.globalCrossfade = Number(settings.crossfade ?? 2500);
+    const duckingStrength = Number(settings.duckingStrength ?? 40);
+    this.duckingStrength = Number.isFinite(duckingStrength)
+      ? Math.max(0, Math.min(100, duckingStrength))
+      : 40;
     this.setMasterVolume(settings.masterVolume ?? 100);
+    this.updateBgmDucking();
   }
 
   async ensureContext() {
@@ -65,6 +75,113 @@ export class AudioEngine {
     finally { this.loadingBuffers.delete(fileUrl); }
   }
 
+  getTrimRange(settings, durationSeconds) {
+    const duration = Math.max(0, Number(durationSeconds) || 0);
+    if (!duration) return { start: 0, end: 0 };
+
+    const minimumLength = Math.min(0.05, duration);
+    const requestedStart = Number(settings.trimStart);
+    const start = Math.min(
+      duration - minimumLength,
+      Math.max(0, Number.isFinite(requestedStart) ? requestedStart : 0)
+    );
+    const requestedEnd = settings.trimEnd == null || settings.trimEnd === ''
+      ? duration
+      : Number(settings.trimEnd);
+    const endValue = Number.isFinite(requestedEnd) && requestedEnd > 0 ? requestedEnd : duration;
+    const end = Math.min(duration, Math.max(start + minimumLength, endValue));
+    return { start, end };
+  }
+
+  getTrackProgress(trackId) {
+    if (!this.context) return null;
+
+    const bgm = this.activeBgm?.id === trackId ? this.activeBgm : null;
+    const playback = bgm || this.activeSfx.get(trackId);
+    if (!playback) return null;
+
+    const duration = playback.playDuration;
+    if (!duration) return null;
+    const elapsed = Math.max(0, this.context.currentTime - playback.startedAt);
+    return playback.loop
+      ? (elapsed % duration) / duration
+      : Math.min(1, elapsed / duration);
+  }
+
+  getPreviewProgress() {
+    if (!this.context || !this.previewPlayback) return null;
+    const preview = this.previewPlayback;
+    const position = Math.min(
+      preview.trimEnd,
+      preview.position + (this.context.currentTime - preview.startedAt)
+    );
+    return {
+      position,
+      elapsed: position - preview.trimStart,
+      duration: preview.trimEnd - preview.trimStart
+    };
+  }
+
+  async playPreview(track, trimStart, trimEnd, volume, position = trimStart) {
+    await this.ensureContext();
+    const buffer = await this.loadBuffer(track.fileUrl);
+    const range = this.getTrimRange({ trimStart, trimEnd }, buffer.duration);
+    this.stopPreview();
+    this.startPreviewSource(track, buffer, range.start, range.end, volume, position);
+  }
+
+  seekPreview(position) {
+    if (!this.previewPlayback) return;
+    const preview = this.previewPlayback;
+    this.stopPreview();
+    this.startPreviewSource(
+      preview.track,
+      preview.buffer,
+      preview.trimStart,
+      preview.trimEnd,
+      preview.volume,
+      position
+    );
+  }
+
+  startPreviewSource(track, buffer, trimStart, trimEnd, volume, position) {
+    const now = this.context.currentTime;
+    const start = Math.max(trimStart, Math.min(trimEnd - 0.01, Number(position) || trimStart));
+    const source = this.context.createBufferSource();
+    const gain = this.context.createGain();
+    source.buffer = buffer;
+    gain.gain.setValueAtTime(Math.max(0, Math.min(1, Number(volume) / 100)), now);
+    source.connect(gain);
+    gain.connect(this.masterGain);
+
+    const playback = {
+      source,
+      gain,
+      track,
+      buffer,
+      trimStart,
+      trimEnd,
+      position: start,
+      startedAt: now,
+      volume
+    };
+    this.previewPlayback = playback;
+    source.onended = () => {
+      gain.disconnect();
+      if (this.previewPlayback === playback) this.previewPlayback = null;
+    };
+    source.start(now, start, trimEnd - start);
+  }
+
+  stopPreview() {
+    if (!this.previewPlayback) return;
+    const playback = this.previewPlayback;
+    this.previewPlayback = null;
+    playback.source.onended = null;
+    try { playback.source.stop(); } catch (_) { /* Preview may already have ended. */ }
+    playback.gain.disconnect();
+  }
+
   getLeadingSilenceOffset(buffer) {
     const channels = Math.min(buffer.numberOfChannels, 2);
     const windowFrames = Math.max(1, Math.round(buffer.sampleRate * 0.01));
@@ -100,7 +217,7 @@ export class AudioEngine {
   updateBgmDucking() {
     if (!this.context || !this.bgmBusGain) return;
     const now = this.context.currentTime;
-    const target = this.activeSfx.size > 0 ? 0.6 : 1;
+    const target = this.activeSfx.size > 0 ? 1 - (this.duckingStrength / 100) : 1;
     this.bgmBusGain.gain.cancelScheduledValues(now);
     this.bgmBusGain.gain.setValueAtTime(this.bgmBusGain.gain.value, now);
     this.bgmBusGain.gain.linearRampToValueAtTime(target, now + 0.12);
@@ -172,6 +289,12 @@ export class AudioEngine {
     const source = this.context.createBufferSource();
     source.buffer = buffer;
     source.loop = Boolean(settings.loop);
+    const { start: trimStart, end: trimEnd } = this.getTrimRange(settings, buffer.duration);
+    const playDuration = trimEnd - trimStart;
+    if (source.loop) {
+      source.loopStart = trimStart;
+      source.loopEnd = trimEnd;
+    }
     gain.gain.setValueAtTime(0, now);
 
     const target = Math.max(0, Math.min(1, Number(settings.volume ?? 80) / 100));
@@ -184,8 +307,20 @@ export class AudioEngine {
 
     source.connect(gain);
     gain.connect(this.bgmBusGain);
-    source.start(now);
-    this.activeBgm = { id: track.id, track, source, gain, settings };
+    if (source.loop) source.start(now, trimStart);
+    else source.start(now, trimStart, playDuration);
+    this.activeBgm = {
+      id: track.id,
+      track,
+      source,
+      gain,
+      settings,
+      startedAt: now,
+      trimStart,
+      trimEnd,
+      playDuration,
+      loop: source.loop
+    };
     this.updatePadMix();
 
     source.onended = () => {
@@ -232,7 +367,16 @@ export class AudioEngine {
     await this.ensureContext();
     await this.stopSfx(track.id, 0);
     const buffer = await this.loadBuffer(track.fileUrl);
-    const offset = this.getLeadingSilenceOffset(buffer);
+    const { start: requestedStart, end: trimEnd } = this.getTrimRange(settings, buffer.duration);
+    const minimumLength = Math.min(0.05, trimEnd - requestedStart);
+    const silenceOffset = settings.trimStart == null
+      ? this.getLeadingSilenceOffset(buffer)
+      : requestedStart;
+    const trimStart = Math.min(
+      trimEnd - minimumLength,
+      Math.max(requestedStart, silenceOffset)
+    );
+    const playableDuration = trimEnd - trimStart;
     const now = this.context.currentTime;
     const target = Math.max(0, Math.min(1, Number(settings.volume ?? 90) / 100));
     const fadeIn = Math.max(0, Number(settings.fadeIn ?? 0)) / 1000;
@@ -246,12 +390,14 @@ export class AudioEngine {
       const gain = this.context.createGain();
       source.buffer = buffer;
       source.loop = true;
+      source.loopStart = trimStart;
+      source.loopEnd = trimEnd;
       gain.gain.setValueAtTime(0, now);
       if (fadeIn > 0) gain.gain.linearRampToValueAtTime(target, now + fadeIn);
       else gain.gain.setValueAtTime(target, now);
       source.connect(gain);
       gain.connect(this.masterGain);
-      source.start(now, offset);
+      source.start(now, trimStart);
       sources.push(source);
       gains.push(gain);
     } else {
@@ -259,7 +405,6 @@ export class AudioEngine {
         const source = this.context.createBufferSource();
         const gain = this.context.createGain();
         source.buffer = buffer;
-        const playableDuration = Math.max(0.01, buffer.duration - offset);
         const startAt = now + (index * playableDuration);
         gain.gain.setValueAtTime(0, startAt);
         if (fadeIn > 0) gain.gain.linearRampToValueAtTime(target, startAt + fadeIn);
@@ -272,14 +417,24 @@ export class AudioEngine {
         }
         source.connect(gain);
         gain.connect(this.masterGain);
-        source.start(startAt, offset);
+        source.start(startAt, trimStart, playableDuration);
         source.stop(startAt + playableDuration + 0.02);
         sources.push(source);
         gains.push(gain);
       }
     }
 
-    const group = { id: track.id, sources, gains, settings };
+    const group = {
+      id: track.id,
+      sources,
+      gains,
+      settings,
+      startedAt: now,
+      trimStart,
+      trimEnd,
+      playDuration: playableDuration,
+      loop: repeatCount === -1
+    };
     this.activeSfx.set(track.id, group);
     this.updateBgmDucking();
     this.updatePadMix();
