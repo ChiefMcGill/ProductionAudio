@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#111417">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Production Audio</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/layout.css">
+  <link rel="stylesheet" href="css/responsive.css">
+</head>
+<body>
+  <div id="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" role="button" tabindex="0" aria-label="Open ambient pad settings"></span>
+        <div>
+          <h1>Production Audio</h1>
+          <span id="connectionStatus" class="status-text">Checking connection</span>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button id="enableAudioButton" class="button primary" type="button">Enable Audio</button>
+        <button id="offlineButton" class="icon-button" type="button" aria-label="Offline management" title="Offline management">↓</button>
+        <button id="globalSettingsButton" class="icon-button" type="button" aria-label="Global settings" title="Global settings">⚙</button>
+      </div>
+    </header>
+
+    <main>
+      <section class="bgm-section" aria-labelledby="bgmHeading">
+        <div class="section-heading">
+          <div>
+            <span class="eyebrow">Background</span>
+            <h2 id="bgmHeading">BGM</h2>
+          </div>
+          <div class="transport">
+            <button id="previousBgmButton" class="transport-button" type="button" aria-label="Previous track">‹</button>
+            <button id="stopBgmButton" class="transport-button stop" type="button" aria-label="Stop background music">■</button>
+            <button id="nextBgmButton" class="transport-button" type="button" aria-label="Next track">›</button>
+          </div>
+        </div>
+        <div id="bgmList" class="bgm-list" role="list"></div>
+      </section>
+
+      <section class="sfx-section" aria-labelledby="sfxHeading">
+        <div class="section-heading compact">
+          <div>
+            <span class="eyebrow">Sound Effects</span>
+            <h2 id="sfxHeading">SFX</h2>
+          </div>
+          <div id="activeSfxCount" class="count">0 playing</div>
+        </div>
+        <div id="sfxGrid" class="sfx-grid" role="list"></div>
+      </section>
+    </main>
+  </div>
+
+  <div id="settingsModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle" hidden>
+    <div class="modal-backdrop" data-close-modal></div>
+    <div class="modal-panel">
+      <div class="modal-heading">
+        <div>
+          <span id="settingsEyebrow" class="eyebrow">Track settings</span>
+          <h2 id="settingsTitle">Settings</h2>
+        </div>
+        <button class="icon-button close-button" type="button" data-close-modal aria-label="Close settings">×</button>
+      </div>
+      <form id="settingsForm">
+        <div id="settingsFields"></div>
+        <div class="modal-actions">
+          <button id="stopFromSettingsButton" class="button danger" type="button" hidden>Stop playback</button>
+          <button class="button primary" type="submit">Done</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="offlineModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="offlineTitle" hidden>
+    <div class="modal-backdrop" data-close-offline></div>
+    <div class="modal-panel offline-panel">
+      <div class="modal-heading">
+        <div>
+          <span class="eyebrow">Local library</span>
+          <h2 id="offlineTitle">Offline Management</h2>
+        </div>
+        <button class="icon-button close-button" type="button" data-close-offline aria-label="Close offline management">×</button>
+      </div>
+      <div class="storage-summary">
+        <div><span>Cached audio</span><strong id="cachedSize">Checking…</strong></div>
+        <div><span>Available</span><strong id="storageAvailable">Browser-dependent</strong></div>
+      </div>
+      <div class="offline-actions">
+        <button class="button primary" type="button" data-download="all">Download All Audio</button>
+        <button class="button" type="button" data-download="bgm">Download BGM</button>
+        <button class="button" type="button" data-download="sfx">Download SFX</button>
+      </div>
+      <div class="progress-track" aria-hidden="true"><div id="downloadProgress" class="progress-bar"></div></div>
+      <div id="offlineStatus" class="offline-status">Checking cached files…</div>
+      <div id="offlineList" class="offline-list"></div>
+      <div class="modal-actions">
+        <button id="verifyOfflineButton" class="button" type="button">Verify Files</button>
+        <button id="clearAudioButton" class="button danger" type="button">Clear Cached Audio</button>
+        <button id="clearAppButton" class="button danger" type="button">Clear Application Cache</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toastRegion" class="toast-region" aria-live="polite"></div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

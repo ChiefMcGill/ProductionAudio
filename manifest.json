@@ -1,0 +1,14 @@
+{
+  "name": "Production Audio",
+  "short_name": "Production Audio",
+  "description": "Reliable live production background music and sound effects.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#111417",
+  "theme_color": "#111417",
+  "icons": [
+    { "src": "assets/icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

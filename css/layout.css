@@ -1,0 +1,4 @@
+#app { min-height: 100vh; }
+.bgm-list::-webkit-scrollbar, .sfx-grid::-webkit-scrollbar, .offline-list::-webkit-scrollbar, .modal-panel::-webkit-scrollbar { width: 8px; height: 8px; }
+.bgm-list::-webkit-scrollbar-thumb, .sfx-grid::-webkit-scrollbar-thumb, .offline-list::-webkit-scrollbar-thumb, .modal-panel::-webkit-scrollbar-thumb { background: #465159; border-radius: 8px; }
+.bgm-list::-webkit-scrollbar-track, .sfx-grid::-webkit-scrollbar-track, .offline-list::-webkit-scrollbar-track, .modal-panel::-webkit-scrollbar-track { background: transparent; }

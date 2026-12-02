@@ -1,0 +1,102 @@
+{
+  "bgm": [
+    {
+      "id": "bgm-001",
+      "title": "It's Christmas Time Again - Chris Tomlin",
+      "file": "audio/bgm/01 - It's Christmas Time Again - Chris Tomlin.mp3"
+    },
+    {
+      "id": "bgm-002",
+      "title": "Noel - Chris Tomlin & Lauren Daigle",
+      "file": "audio/bgm/02 Noel - Chris Tomlin & Lauren Daigle.mp3"
+    },
+    {
+      "id": "bgm-003",
+      "title": "O Little Town of Bethlehem - Instrumental",
+      "file": "audio/bgm/03 O Little Town of Bethlehem - Instrumental.mp3"
+    },
+    {
+      "id": "bgm-004",
+      "title": "Away in A Manger - Mavric City",
+      "file": "audio/bgm/04 Away in A Manger - Mavric City.mp3"
+    },
+    {
+      "id": "bgm-005",
+      "title": "Angels We Have Heard on High - Maverick City",
+      "file": "audio/bgm/05 Angels We Have Heard on High - Maverick City.mp3"
+    },
+    {
+      "id": "bgm-006",
+      "title": "How Many Kings Downhere",
+      "file": "audio/bgm/06 How Many Kings Downhere.mp3"
+    },
+    {
+      "id": "bgm-007",
+      "title": "Living Hope - Phil Wickham",
+      "file": "audio/bgm/07 Living Hope - Phil Wickham.mp3"
+    },
+    {
+      "id": "bgm-008",
+      "title": "Joy To The World - Gateway Worship",
+      "file": "audio/bgm/08 Joy To The World - Gateway Worship.mp3"
+    }
+  ],
+  "sfx": [
+    { "id": "sfx-001", "title": "Peaceful Village Morning", "file": "audio/sfx/Peaceful Village Morning ｜ Relaxing Cow & Chicken Sounds.mp3", "group": "Ambience", "color": "#63bda3" },
+    { "id": "sfx-002", "title": "Barnyard Ambience", "file": "audio/sfx/Barnyard Ambience 🐷 Farm Animal Sounds 🐮 Farm Sound Effects.mp3", "group": "Ambience", "color": "#63bda3" },
+    { "id": "sfx-003", "title": "Indian Village Ambience", "file": "audio/sfx/INDIAN Village Ambience 001｜ HD Sound Effects.mp3", "group": "Ambience", "color": "#63bda3" },
+    { "id": "sfx-004", "title": "Night Countryside", "file": "audio/sfx/Night Time Countryside Sounds with Insects, Traffic & Birds.mp3", "group": "Ambience", "color": "#63bda3" },
+    { "id": "sfx-005", "title": "Village Night", "file": "audio/sfx/Village Night Ambience Sound Effect.mp3", "group": "Ambience", "color": "#63bda3" },
+    { "id": "sfx-006", "title": "Village Atmosphere", "file": "audio/sfx/village sound effect (no copyright).mp3", "group": "Ambience", "color": "#63bda3" },
+
+    { "id": "sfx-007", "title": "Soft Wind Ambience", "file": "audio/sfx/🌬 Soft Wind Ambience Sound Effect — Gentle Background Atmosphere.mp3", "group": "Wind", "color": "#83a9d4" },
+    { "id": "sfx-008", "title": "Wind", "file": "audio/sfx/Wind Sound Effect.mp3", "group": "Wind", "color": "#83a9d4" },
+    { "id": "sfx-009", "title": "Wind (No Copyright)", "file": "audio/sfx/Wind Sound SOUND EFFECT - No Copyright[Download Free].mp3", "group": "Wind", "color": "#83a9d4" },
+    { "id": "sfx-010", "title": "Wind Chimes", "file": "audio/sfx/Wind Chimes - Sound Effect for editing.mp3", "group": "Wind", "color": "#83a9d4" },
+
+    { "id": "sfx-011", "title": "Door Closing", "file": "audio/sfx/Door Closing Sound Effect.mp3", "group": "Doors", "color": "#d6a15e" },
+    { "id": "sfx-012", "title": "Door Creaking", "file": "audio/sfx/DOOR CREAKING SOUND EFFECT - FREE.mp3", "group": "Doors", "color": "#d6a15e" },
+    { "id": "sfx-013", "title": "Door Open and Close", "file": "audio/sfx/Door Open and Close - Sound Effect ｜ Non copyright sound effects ｜ FeeSou.mp3", "group": "Doors", "color": "#d6a15e" },
+    { "id": "sfx-014", "title": "Light Switch", "file": "audio/sfx/Light Switch - Sound Effect (4K).mp3", "group": "Doors", "color": "#d6a15e" },
+
+    { "id": "sfx-015", "title": "Doorbell", "file": "audio/sfx/Doorbell (Ding Dong) - Sound Effect for Editing.mp3", "group": "Knocks", "color": "#b98ad6" },
+    { "id": "sfx-016", "title": "Knock on Wood", "file": "audio/sfx/Knock on wood SOUND EFFECT.mp3", "group": "Knocks", "color": "#b98ad6" },
+    { "id": "sfx-017", "title": "Realistic Door Knock", "file": "audio/sfx/Realistic Door Knock (Meme Troll Noise) - Sound Effect for editing.mp3", "group": "Knocks", "color": "#b98ad6" },
+
+    { "id": "sfx-018", "title": "Running Footsteps", "file": "audio/sfx/Footsteps Running on Dirt ｜ HQ Sound Effects.mp3", "group": "Footsteps", "color": "#a7ad78" },
+    { "id": "sfx-019", "title": "Footsteps on Gravel", "file": "audio/sfx/Walk On Gravel - Sound Effect for editing.mp3", "group": "Footsteps", "color": "#a7ad78" },
+
+    { "id": "sfx-020", "title": "Donkey", "file": "audio/sfx/Donkey - Sound Effect ｜ ProSounds.mp3", "group": "Animals", "color": "#cf8d72" },
+    { "id": "sfx-021", "title": "Donkey (Alternate)", "file": "audio/sfx/DONKEY - Sound Effect.mp3", "group": "Animals", "color": "#cf8d72" },
+    { "id": "sfx-022", "title": "Sheep", "file": "audio/sfx/Sheep - Sound Effects.mp3", "group": "Animals", "color": "#cf8d72" },
+    { "id": "sfx-023", "title": "Sheep (Alternate)", "file": "audio/sfx/Sheep Sound Effect.mp3", "group": "Animals", "color": "#cf8d72" },
+
+    { "id": "sfx-024", "title": "Glitter", "file": "audio/sfx/Glitter Sound Effect for Music or Editing.mp3", "group": "Magic", "color": "#df83a8" },
+    { "id": "sfx-025", "title": "Fairy Dust", "file": "audio/sfx/Magic Glitter - Fairy Dust Sound Effect.mp3", "group": "Magic", "color": "#df83a8" },
+    { "id": "sfx-026", "title": "Shimmer", "file": "audio/sfx/Shimmer Sound Effect.mp3", "group": "Magic", "color": "#df83a8" },
+    { "id": "sfx-027", "title": "Twinkling Stars", "file": "audio/sfx/Twinkling Stars Sound Effect.mp3", "group": "Magic", "color": "#df83a8" },
+    { "id": "sfx-028", "title": "Heavenly Swell", "file": "audio/sfx/heavenly swell  - Sound Effects HD (No Copyright Sound).mp3", "group": "Magic", "color": "#df83a8" },
+
+    { "id": "sfx-029", "title": "Electrical Malfunction", "file": "audio/sfx/Electrical Malfunction Sound Effect.mp3", "group": "Electrical", "color": "#e1c85f" },
+    { "id": "sfx-030", "title": "Circuit Discharge", "file": "audio/sfx/Electricity Circuit Discharge High Quality Sound Effect.mp3", "group": "Electrical", "color": "#e1c85f" },
+
+    { "id": "sfx-031", "title": "Grand Final Orchestra", "file": "audio/sfx/Grand Final Orchestral Sound Effects.mp3", "group": "Orchestral", "color": "#7990d8" },
+
+    { "id": "sfx-032", "title": "Countryside at Night", "file": "audio/sfx/Countryside at night ambience.mp3", "group": "Ambience", "color": "#63bda3" },
+    { "id": "sfx-033", "title": "Fireplace", "file": "audio/sfx/Fireplace Sound Effect ｜ Royalty free Sound Effects.mp3", "group": "Ambience", "color": "#63bda3" }
+  ],
+  "pads": [
+    { "id": "pad-a", "title": "Shimmer Pad A", "key": "A", "file": "audio/pad/Shimmer Pads _ WORSHIP THE ONE MUSIC_SHIMMER PAD - A - Pads Worship; Pads Fundo Musical, Instrumental Worship ｜ WORSHIP THE ONE MUSIC.mp3" },
+    { "id": "pad-a-sharp", "title": "Shimmer Pad A# / Bb", "key": "A# (Bb)", "file": "audio/pad/Shimmer Pads _ WORSHIP THE ONE MUSIC_SHIMMER PAD - A# (Bb) - Pads Worship; Pads Fundo Musical, Instrumental Worship ｜ WORSHIP THE ONE.mp3" },
+    { "id": "pad-b", "title": "Shimmer Pad B", "key": "B", "file": "audio/pad/Shimmer Pads _ WORSHIP THE ONE MUSIC_SHIMMER PAD - B - Pads Worship; Pads Fundo Musical, Instrumental Worship ｜ WORSHIP THE ONE MUSIC.mp3" },
+    { "id": "pad-c", "title": "Shimmer Pad C", "key": "C", "file": "audio/pad/Shimmer Pads _ WORSHIP THE ONE MUSIC_SHIMMER PAD - C - Pads Worship; Pads Fundo Musical, Instrumental Worship ｜ WORSHIP THE ONE MUSIC.mp3" },
+    { "id": "pad-c-sharp", "title": "Shimmer Pad C# / Db", "key": "C#", "file": "audio/pad/Shimmer Pads _ WORSHIP THE ONE MUSIC_SHIMMER PAD - C# - Pads Worship; Pads Fundo Musical, Instrumental Worship ｜ WORSHIP THE ONE MUSIC.mp3" },
+    { "id": "pad-d", "title": "Shimmer Pad D", "key": "D", "file": "audio/pad/Shimmer Pads _ WORSHIP THE ONE MUSIC_SHIMMER PAD - D - Pads Worship; Pads Fundo Musical, Instrumental Worship ｜ WORSHIP THE ONE MUSIC.mp3" },
+    { "id": "pad-d-sharp", "title": "Shimmer Pad D# / Eb", "key": "D# (Eb)", "file": "audio/pad/Shimmer Pads _ WORSHIP THE ONE MUSIC_SHIMMER PAD - D# (Eb) - Pads Worship; Pads Fundo Musical, Instrumental Worship ｜ WORSHIP THE ONE.mp3" },
+    { "id": "pad-e", "title": "Shimmer Pad E", "key": "E", "file": "audio/pad/Shimmer Pads _ WORSHIP THE ONE MUSIC_SHIMMER PAD - E - Pads Worship; Pads Fundo Musical, Instrumental Worship ｜ WORSHIP THE ONE MUSIC.mp3" },
+    { "id": "pad-f", "title": "Shimmer Pad F", "key": "F", "file": "audio/pad/Shimmer Pads _ WORSHIP THE ONE MUSIC_SHIMMER PAD - F - Pads Worship; Pads Fundo Musical, Instrumental Worship ｜ WORSHIP THE ONE MUSIC.mp3" },
+    { "id": "pad-f-sharp", "title": "Shimmer Pad F# / Gb", "key": "F#", "file": "audio/pad/Shimmer Pads _ WORSHIP THE ONE MUSIC_SHIMMER PAD - F# - Pads Worship; Pads Fundo Musical, Instrumental Worship ｜ WORSHIP THE ONE MUSIC.mp3" },
+    { "id": "pad-g", "title": "Shimmer Pad G", "key": "G", "file": "audio/pad/Shimmer Pads _ WORSHIP THE ONE MUSIC_SHIMMER PAD - G - Pads Worship; Pads Fundo Musical, Instrumental Worship ｜ WORSHIP THE ONE MUSIC.mp3" },
+    { "id": "pad-g-sharp", "title": "Shimmer Pad G# / Ab", "key": "G#", "file": "audio/pad/Shimmer Pads _ WORSHIP THE ONE MUSIC_SHIMMER PAD - G# - Pads Worship; Pads Fundo Musical, Instrumental Worship ｜ WORSHIP THE ONE MUSIC.mp3" }
+  ]
+}
