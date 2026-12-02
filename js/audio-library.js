@@ -25,7 +25,8 @@ export class AudioLibrary {
       if (!item.id || !item.title || !item.file) {
         throw new Error(`Invalid ${category} entry at index ${index}`);
       }
-      const resolvedFile = new URL(item.file, manifestUrl).href;
+      const encodedFile = item.file.split('/').map(encodeURIComponent).join('/');
+      const resolvedFile = new URL(encodedFile, manifestUrl).href;
       return { ...item, category, fileUrl: resolvedFile };
     });
   }

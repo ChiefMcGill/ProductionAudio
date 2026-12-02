@@ -70,7 +70,6 @@ async function init() {
   try {
     await library.load();
     await renderLibrary();
-    engine.preloadBgm(library.bgm).catch(() => {});
   } catch (error) {
     elements.bgmList.innerHTML = '<div class="empty-state">Library unavailable: check audio-library.json</div>';
     elements.sfxGrid.innerHTML = '<div class="empty-state">No SFX library loaded</div>';
