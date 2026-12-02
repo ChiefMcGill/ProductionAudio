@@ -6,6 +6,7 @@ export class OfflineManager {
   }
 
   async verifyItem(item) {
+    if (item.local) return true;
     if (!('caches' in window)) return false;
     const cache = await caches.open(AUDIO_CACHE);
     const match = await cache.match(item.fileUrl);
@@ -13,11 +14,10 @@ export class OfflineManager {
   }
 
   async verifyAll(items = this.library.all()) {
-    const results = [];
-    for (const item of items) {
-      results.push({ item, cached: await this.verifyItem(item) });
-    }
-    return results;
+    return Promise.all(items.map(async item => ({
+      item,
+      cached: await this.verifyItem(item)
+    })));
   }
 
   async download(items, onProgress) {
@@ -27,6 +27,7 @@ export class OfflineManager {
 
     for (const item of items) {
       try {
+        if (item.local) continue;
         const response = await fetch(item.fileUrl, { cache: 'reload' });
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         await cache.put(item.fileUrl, response.clone());
@@ -41,12 +42,20 @@ export class OfflineManager {
     return items.length;
   }
 
+  async unlink(item) {
+    if (item.local || !('caches' in window)) return false;
+    const cache = await caches.open(AUDIO_CACHE);
+    return cache.delete(item.fileUrl);
+  }
+
   async clearAudio() {
     return caches.delete(AUDIO_CACHE);
   }
 
   async clearApp() {
-    return caches.delete('production-audio-app-v1');
+    const keys = await caches.keys();
+    const appCaches = keys.filter(key => key.startsWith('production-audio-app-v'));
+    return Promise.all(appCaches.map(key => caches.delete(key)));
   }
 
   async getCachedSize() {

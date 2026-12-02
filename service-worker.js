@@ -1,4 +1,4 @@
-const APP_CACHE = 'production-audio-app-v6';
+const APP_CACHE = 'production-audio-app-v7';
 const AUDIO_CACHE = 'production-audio-files-v1';
 
 const APP_FILES = [
@@ -12,10 +12,14 @@ const APP_FILES = [
   './js/app.js',
   './js/audio-engine.js',
   './js/audio-library.js',
+  './js/local-media-store.js',
   './js/offline-manager.js',
   './js/settings.js',
   './assets/icons/icon.svg'
 ];
+const APP_FILE_URLS = new Set(
+  APP_FILES.filter(file => file !== './').map(file => new URL(file, self.location.href).href)
+);
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(APP_CACHE).then(cache => cache.addAll(APP_FILES)));
@@ -43,7 +47,7 @@ self.addEventListener('fetch', event => {
 
     try {
       const response = await fetch(event.request);
-      if (response.ok && event.request.url.startsWith(self.location.origin)) {
+      if (response.ok && APP_FILE_URLS.has(event.request.url)) {
         await appCache.put(event.request, response.clone());
       }
       return response;

@@ -2,6 +2,7 @@ import { AudioEngine } from './audio-engine.js';
 import { AudioLibrary } from './audio-library.js';
 import { OfflineManager, formatBytes } from './offline-manager.js';
 import { getTrackSettings, saveTrackSettings, getGlobalSettings, saveGlobalSettings } from './settings.js';
+import { deleteLocalMedia, saveBgmOrder, saveLibraryOverride, saveLocalMedia } from './local-media-store.js';
 
 const elements = {
   enableAudio: document.querySelector('#enableAudioButton'),
@@ -19,6 +20,7 @@ const elements = {
   settingsFields: document.querySelector('#settingsFields'),
   settingsForm: document.querySelector('#settingsForm'),
   stopFromSettings: document.querySelector('#stopFromSettingsButton'),
+  editTrackDetails: document.querySelector('#editTrackDetailsButton'),
   globalSettings: document.querySelector('#globalSettingsButton'),
   offlineModal: document.querySelector('#offlineModal'),
   offlineButton: document.querySelector('#offlineButton'),
@@ -30,6 +32,23 @@ const elements = {
   verifyOffline: document.querySelector('#verifyOfflineButton'),
   clearAudio: document.querySelector('#clearAudioButton'),
   clearApp: document.querySelector('#clearAppButton'),
+  manageMedia: document.querySelector('#manageMediaButton'),
+  mediaModal: document.querySelector('#mediaModal'),
+  mediaList: document.querySelector('#mediaList'),
+  mediaForm: document.querySelector('#mediaForm'),
+  mediaCategory: document.querySelector('#mediaCategory'),
+  mediaFile: document.querySelector('#mediaFile'),
+  mediaFileField: document.querySelector('#mediaFileField'),
+  mediaTitleInput: document.querySelector('#mediaTitleInput'),
+  mediaGroupInput: document.querySelector('#mediaGroupInput'),
+  mediaColorInput: document.querySelector('#mediaColorInput'),
+  mediaSceneField: document.querySelector('#mediaSceneField'),
+  mediaSceneInput: document.querySelector('#mediaSceneInput'),
+  mediaKeyField: document.querySelector('#mediaKeyField'),
+  mediaKeyInput: document.querySelector('#mediaKeyInput'),
+  newLocalMedia: document.querySelector('#newLocalMediaButton'),
+  cancelMediaForm: document.querySelector('#cancelMediaFormButton'),
+  saveMediaButton: document.querySelector('#saveMediaButton'),
   toastRegion: document.querySelector('#toastRegion')
 };
 
@@ -42,6 +61,10 @@ let suppressClick = false;
 let playbackProgressTimer = null;
 let previewProgressTimer = null;
 let previewSeeking = false;
+let deferredInstallPrompt = null;
+let mediaFormMode = null;
+let mediaModalMode = null;
+let mediaEditItem = null;
 
 function toast(message, type = 'info') {
   const item = document.createElement('div');
@@ -57,13 +80,26 @@ function updateConnectionStatus() {
   document.body.classList.toggle('is-offline', !online);
 }
 
+window.addEventListener('beforeinstallprompt', event => {
+  event.preventDefault();
+  deferredInstallPrompt = event;
+});
+
+window.addEventListener('appinstalled', () => {
+  deferredInstallPrompt = null;
+  toast('Production Audio installed');
+});
+
 async function init() {
   updateConnectionStatus();
   window.addEventListener('online', updateConnectionStatus);
   window.addEventListener('offline', updateConnectionStatus);
 
   if ('serviceWorker' in navigator) {
-    try { await navigator.serviceWorker.register('./service-worker.js'); }
+    try {
+      navigator.serviceWorker.register('./service-worker.js')
+        .catch(error => toast(`Offline setup failed: ${error.message}`, 'error'));
+    }
     catch (error) { toast(`Offline setup failed: ${error.message}`, 'error'); }
   }
 
@@ -84,16 +120,16 @@ async function init() {
 async function renderLibrary() {
   if (library.bgm.length) {
     elements.bgmList.innerHTML = '';
-    for (const track of library.bgm) {
+    for (const [index, track] of library.bgm.entries()) {
       const settings = await getTrackSettings(track.id, 'bgm');
       const card = document.createElement('div');
       card.className = 'bgm-card';
       card.dataset.trackId = track.id;
+      card.style.setProperty('--track-color', track.color || '#8de0c2');
       card.setAttribute('role', 'listitem');
-      const sceneNumber = Number(String(track.id).match(/(\d+)$/)?.[1] ?? 0);
       card.innerHTML = `
         <div class="track-playback" role="button" tabindex="0" aria-label="Play or stop ${escapeHtml(track.title)}">
-          <span class="scene-number">SCENE ${sceneNumber}</span>
+          <span class="scene-number">${escapeHtml(track.sceneLabel || `SCENE ${index + 1}`)}</span>
           <span class="track-name">${escapeHtml(track.title)}</span>
         </div>
         <button class="track-meta" type="button" aria-label="Open settings for ${escapeHtml(track.title)}">
@@ -225,6 +261,16 @@ function bindControls() {
   document.querySelectorAll('[data-close-offline]').forEach(button => button.addEventListener('click', closeOffline));
   elements.globalSettings.addEventListener('click', openGlobalSettings);
   elements.offlineButton.addEventListener('click', openOffline);
+  elements.manageMedia.addEventListener('click', openMediaManager);
+  elements.editTrackDetails.addEventListener('click', () => {
+    if (settingsTarget?.track) openMediaEditor(settingsTarget.track, true);
+  });
+  elements.newLocalMedia.addEventListener('click', () => openMediaUploadForm());
+  elements.cancelMediaForm.addEventListener('click', cancelMediaForm);
+  elements.mediaForm.addEventListener('submit', saveMediaForm);
+  elements.mediaCategory.addEventListener('change', updateMediaFormFields);
+  elements.mediaList.addEventListener('click', handleMediaListAction);
+  document.querySelectorAll('[data-close-media]').forEach(button => button.addEventListener('click', closeMedia));
 
   document.querySelectorAll('[data-download]').forEach(button => {
     button.addEventListener('click', () => downloadCategory(button.dataset.download));
@@ -302,9 +348,11 @@ async function openTrackSettings(track, category) {
     elements.settingsTitle.textContent = track.title;
     elements.settingsEyebrow.textContent = category === 'bgm' ? 'Background music settings' : 'Sound effect settings';
     elements.stopFromSettings.hidden = category === 'bgm' ? !engine.activeBgm || engine.activeBgm.id !== track.id : !engine.activeSfx.has(track.id);
+    elements.editTrackDetails.hidden = false;
     elements.settingsFields.innerHTML = category === 'bgm'
       ? bgmSettingsMarkup(settings, trimRange, buffer.duration)
       : sfxSettingsMarkup(settings, trimRange, buffer.duration);
+    bindRangeField('volume', '%');
     bindTrackTrimControls(track, buffer.duration);
     elements.settingsModal.hidden = false;
   } catch (error) {
@@ -333,40 +381,44 @@ function sfxSettingsMarkup(settings, trimRange, duration) {
 
 function trimControlsMarkup(trimRange, duration) {
   const segmentDuration = trimRange.end - trimRange.start;
+  const toPercent = seconds => duration ? (seconds / duration) * 100 : 0;
   return `
     <div class="trim-editor">
-      ${trimField('trimStart', 'Trim start', trimRange.start, duration)}
-      ${trimField('trimEnd', 'Trim end', trimRange.end, duration)}
       <div class="preview-control">
         <div class="preview-toolbar">
           <button id="previewTrackButton" class="button" type="button">Play preview</button>
           <span id="previewTime">${formatTime(0, true)} / ${formatTime(segmentDuration, true)}</span>
         </div>
-        <input id="previewPosition" type="range" min="0" max="${segmentDuration}" step="0.05" value="0" aria-label="Preview playhead">
-        <div class="preview-range-labels">
-          <span>${formatTime(trimRange.start, true)}</span>
-          <span>${formatTime(trimRange.end, true)}</span>
+        <div id="trimTimeline" class="trim-timeline" style="--trim-start:${toPercent(trimRange.start)}%;--trim-end:${toPercent(trimRange.end)}%;--playhead:${toPercent(trimRange.start)}%">
+          <div class="trim-timeline-track">
+            <span class="trim-timeline-selection"></span>
+            <span class="trim-timeline-progress"></span>
+          </div>
+          <input id="trimStartRange" class="trim-timeline-input trim-timeline-in" type="range" min="0" max="${Math.max(0, duration - Math.min(0.05, duration))}" step="0.01" value="${trimRange.start}" aria-label="Trim in marker" title="IN marker">
+          <input id="trimEndRange" class="trim-timeline-input trim-timeline-out" type="range" min="${trimRange.start + Math.min(0.05, duration)}" max="${duration}" step="0.01" value="${trimRange.end}" aria-label="Trim out marker" title="OUT marker">
+          <input id="previewPosition" class="trim-timeline-input trim-timeline-playhead" type="range" min="${trimRange.start}" max="${trimRange.end}" step="0.01" value="${trimRange.start}" aria-label="Preview playhead" title="Preview playhead">
+        </div>
+        <div class="trim-inputs">
+          ${trimTimeField('trimStart', 'Trim start (IN)', trimRange.start, duration)}
+          ${trimTimeField('trimEnd', 'Trim end (OUT)', trimRange.end, duration)}
         </div>
       </div>
     </div>`;
 }
 
-function trimField(name, label, value, duration) {
-  const rangeMax = name === 'trimStart' ? Math.max(0, duration - Math.min(0.05, duration)) : duration;
+function trimTimeField(name, label, value, duration) {
   return `
-    <div class="field trim-field">
-      <label for="${name}">${label}<strong id="${name}Time">${formatTime(value, true)}</strong></label>
-      <div class="trim-inputs">
-        <input id="${name}Range" type="range" min="0" max="${rangeMax}" step="0.1" value="${value}" aria-label="${label} slider">
-        <div class="trim-time-input">
-          <input id="${name}" name="${name}" type="number" min="0" max="${duration}" step="any" value="${formatSecondsInput(value)}" aria-label="${label} in seconds">
-          <span aria-hidden="true">s</span>
-        </div>
+    <div class="trim-time-input">
+      <label for="${name}">${label}</label>
+      <div class="trim-number-input">
+        <input id="${name}" name="${name}" type="number" min="0" max="${duration}" step="any" value="${formatSecondsInput(value)}" aria-label="${label} in seconds">
+        <span aria-hidden="true">s</span>
       </div>
     </div>`;
 }
 
 function bindTrackTrimControls(track, duration) {
+  const timeline = elements.settingsFields.querySelector('#trimTimeline');
   const startRange = elements.settingsFields.querySelector('#trimStartRange');
   const startInput = elements.settingsFields.querySelector('#trimStart');
   const endRange = elements.settingsFields.querySelector('#trimEndRange');
@@ -375,51 +427,80 @@ function bindTrackTrimControls(track, duration) {
   const playhead = elements.settingsFields.querySelector('#previewPosition');
   const minimumLength = Math.min(0.05, duration);
 
-  const updateTrimControls = () => {
-    let start = Number(startInput.value);
-    let end = Number(endInput.value);
-    start = Math.min(duration - minimumLength, Math.max(0, Number.isFinite(start) ? start : 0));
-    end = Math.min(duration, Math.max(start + minimumLength, Number.isFinite(end) ? end : duration));
+  const updateTimeline = (start, end, position = start) => {
+    const toPercent = seconds => duration ? (seconds / duration) * 100 : 0;
+    timeline.style.setProperty('--trim-start', `${toPercent(start)}%`);
+    timeline.style.setProperty('--trim-end', `${toPercent(end)}%`);
+    timeline.style.setProperty('--playhead', `${toPercent(position)}%`);
+  };
+
+  const updateTrimControls = changed => {
+    let start = startInput.value === '' ? Number(startRange.value) : Number(startInput.value);
+    let end = endInput.value === '' ? Number(endRange.value) : Number(endInput.value);
+    if (!Number.isFinite(start)) start = Number(startRange.value);
+    if (!Number.isFinite(end)) end = Number(endRange.value);
+
+    start = Math.min(duration - minimumLength, Math.max(0, start));
+    end = Math.min(duration, Math.max(0, end));
+    if (changed === 'start') end = Math.max(end, start + minimumLength);
+    else if (changed === 'end') {
+      end = Math.max(minimumLength, end);
+      start = Math.min(start, Math.max(0, end - minimumLength));
+    }
+    else if (end < start + minimumLength) end = Math.min(duration, start + minimumLength);
+
     startInput.value = String(start);
     startRange.value = String(start);
     endInput.value = String(end);
     endRange.value = String(end);
-    elements.settingsFields.querySelector('#trimStartTime').textContent = formatTime(start, true);
-    elements.settingsFields.querySelector('#trimEndTime').textContent = formatTime(end, true);
-    const previewRangeLabels = elements.settingsFields.querySelector('.preview-range-labels');
-    previewRangeLabels.firstElementChild.textContent = formatTime(start, true);
-    previewRangeLabels.lastElementChild.textContent = formatTime(end, true);
-    playhead.max = String(end - start);
+    startRange.max = String(Math.max(0, duration - minimumLength));
+    endRange.min = String(start + minimumLength);
+    startInput.max = String(Math.max(0, duration - minimumLength));
+    endInput.min = String(start + minimumLength);
+    playhead.min = String(start);
+    playhead.max = String(end);
+    playhead.value = String(start);
+    updateTimeline(start, end);
     stopTrackPreview(true);
     updatePreviewReadout(0, end - start);
   };
 
   startRange.addEventListener('input', () => {
     startInput.value = startRange.value;
-    updateTrimControls();
+    updateTrimControls('start');
   });
   startInput.addEventListener('input', () => {
-    startRange.value = startInput.value;
-    updateTrimControls();
+    if (startInput.value !== '') {
+      startRange.value = startInput.value;
+      updateTrimControls('start');
+    }
+  });
+  startInput.addEventListener('change', () => {
+    updateTrimControls('start');
   });
   endRange.addEventListener('input', () => {
     endInput.value = endRange.value;
-    updateTrimControls();
+    updateTrimControls('end');
   });
   endInput.addEventListener('input', () => {
-    endRange.value = endInput.value;
-    updateTrimControls();
+    if (endInput.value !== '') {
+      endRange.value = endInput.value;
+      updateTrimControls('end');
+    }
+  });
+  endInput.addEventListener('change', () => {
+    updateTrimControls('end');
   });
 
   playhead.addEventListener('input', () => {
     previewSeeking = true;
-    updatePreviewReadout(Number(playhead.value), Number(playhead.max));
+    updateTimeline(Number(startInput.value), Number(endInput.value), Number(playhead.value));
+    updatePreviewReadout(Number(playhead.value) - Number(startInput.value), Number(endInput.value) - Number(startInput.value));
   });
   playhead.addEventListener('change', () => {
     previewSeeking = false;
     if (engine.getPreviewProgress()) {
-      const start = Number(startInput.value);
-      engine.seekPreview(start + Number(playhead.value));
+      engine.seekPreview(Number(playhead.value));
     }
   });
 
@@ -432,8 +513,7 @@ function bindTrackTrimControls(track, duration) {
 
     const start = Number(startInput.value);
     const end = Number(endInput.value);
-    const offset = Number(playhead.value);
-    const position = start + offset >= end ? start : start + offset;
+    const position = Number(playhead.value) >= end ? start : Number(playhead.value);
     try {
       await engine.playPreview(
         track,
@@ -456,18 +536,25 @@ function updatePreviewProgress() {
   const progress = engine.getPreviewProgress();
   const playButton = elements.settingsFields.querySelector('#previewTrackButton');
   const playhead = elements.settingsFields.querySelector('#previewPosition');
+  const timeline = elements.settingsFields.querySelector('#trimTimeline');
   if (!progress) {
     if (previewProgressTimer !== null) window.clearInterval(previewProgressTimer);
     previewProgressTimer = null;
     if (playButton) playButton.textContent = 'Play preview';
     if (playhead) {
       playhead.value = playhead.max;
-      updatePreviewReadout(Number(playhead.max), Number(playhead.max));
+      const duration = Number(settingsTarget?.duration) || 0;
+      timeline.style.setProperty('--playhead', `${duration ? (Number(playhead.max) / duration) * 100 : 0}%`);
+      updatePreviewReadout(Number(playhead.max) - Number(playhead.min), Number(playhead.max) - Number(playhead.min));
     }
     return;
   }
 
-  if (!previewSeeking && playhead) playhead.value = String(progress.elapsed);
+  if (!previewSeeking && playhead) {
+    playhead.value = String(progress.position);
+    const duration = Number(settingsTarget?.duration) || 0;
+    timeline.style.setProperty('--playhead', `${duration ? (progress.position / duration) * 100 : 0}%`);
+  }
   if (playButton) playButton.textContent = 'Stop preview';
   updatePreviewReadout(progress.elapsed, progress.duration);
 }
@@ -480,15 +567,23 @@ function updatePreviewReadout(elapsed, duration) {
 function stopTrackPreview(resetPlayhead = false) {
   const progress = engine.getPreviewProgress();
   const playhead = elements.settingsFields.querySelector('#previewPosition');
-  if (progress && playhead && !resetPlayhead) playhead.value = String(progress.elapsed);
+  const timeline = elements.settingsFields.querySelector('#trimTimeline');
+  if (progress && playhead && !resetPlayhead) playhead.value = String(progress.position);
   engine.stopPreview();
   if (previewProgressTimer !== null) window.clearInterval(previewProgressTimer);
   previewProgressTimer = null;
   previewSeeking = false;
   const playButton = elements.settingsFields.querySelector('#previewTrackButton');
   if (playButton) playButton.textContent = 'Play preview';
-  if (resetPlayhead && playhead) playhead.value = '0';
-  if (playhead) updatePreviewReadout(Number(playhead.value), Number(playhead.max));
+  if (resetPlayhead && playhead) playhead.value = playhead.min;
+  if (playhead) {
+    const position = Number(playhead.value);
+    const start = Number(playhead.min);
+    const end = Number(playhead.max);
+    const duration = Number(settingsTarget?.duration) || 0;
+    timeline.style.setProperty('--playhead', `${duration ? (position / duration) * 100 : 0}%`);
+    updatePreviewReadout(position - start, end - start);
+  }
 }
 
 function formatTime(seconds, tenths = false) {
@@ -518,6 +613,7 @@ async function restoreSelectedPad() {
 async function openPadSettings() {
   const saved = await getTrackSettings('selected', 'pad');
   settingsTarget = { category: 'pad', settings: saved };
+  elements.editTrackDetails.hidden = true;
   elements.settingsTitle.textContent = 'Ambient Pad';
   elements.settingsEyebrow.textContent = 'Press-and-hold pad selector';
   const options = library.pads.map(track => `
@@ -534,6 +630,7 @@ async function openPadSettings() {
       </div>
     </div>
     ${rangeField('padVolume', 'Pad volume', saved.volume ?? 5, 0, 100, '%')}`;
+  bindRangeField('padVolume', '%');
   elements.settingsFields.querySelectorAll('.pad-key-button').forEach(button => {
     button.addEventListener('click', () => {
       elements.settingsFields.querySelector('#padId').value = button.dataset.padId;
@@ -563,7 +660,35 @@ async function savePadSettings(event) {
 }
 
 function rangeField(name, label, value, min, max, suffix) {
-  return `<div class="field"><label for="${name}">${label}<strong id="${name}Value">${value}${suffix}</strong></label><input id="${name}" name="${name}" type="range" min="${min}" max="${max}" value="${value}"></div>`;
+  return `
+    <div class="field">
+      <label for="${name}">${label}<strong id="${name}Value">${value}${suffix}</strong></label>
+      <div class="range-field-controls">
+        <input id="${name}" name="${name}" type="range" min="${min}" max="${max}" step="0.1" value="${value}">
+        <input id="${name}Number" class="range-field-number" type="number" min="${min}" max="${max}" step="0.1" value="${value}" inputmode="decimal" aria-label="${label} precise value">
+      </div>
+    </div>`;
+}
+
+function bindRangeField(name, suffix) {
+  const range = elements.settingsFields.querySelector(`#${name}`);
+  const number = elements.settingsFields.querySelector(`#${name}Number`);
+  const value = elements.settingsFields.querySelector(`#${name}Value`);
+  const sync = (rawValue, preserveNumber = false) => {
+    const parsed = Number(rawValue);
+    if (!Number.isFinite(parsed)) return;
+    const bounded = Math.min(Number(range.max), Math.max(Number(range.min), parsed));
+    const normalized = String(Math.round(bounded * 10) / 10);
+    range.value = normalized;
+    if (!preserveNumber) number.value = normalized;
+    value.textContent = `${normalized}${suffix}`;
+  };
+
+  range.addEventListener('input', () => sync(range.value));
+  number.addEventListener('input', () => {
+    if (number.value !== '') sync(number.value, true);
+  });
+  number.addEventListener('change', () => sync(number.value === '' ? range.value : number.value));
 }
 
 function numberField(name, label, value, min, max, suffix) {
@@ -605,6 +730,7 @@ function closeSettings() {
 
 async function openGlobalSettings() {
   settingsTarget = { category: 'global', settings: globalSettings };
+  elements.editTrackDetails.hidden = true;
   elements.settingsTitle.textContent = 'Global Audio';
   elements.settingsEyebrow.textContent = 'Playback settings';
   elements.stopFromSettings.hidden = true;
@@ -612,12 +738,14 @@ async function openGlobalSettings() {
     ${numberField('crossfade', 'Default crossfade', globalSettings.crossfade, 0, 30000, 'ms')}
     ${rangeField('masterVolume', 'Master volume', globalSettings.masterVolume, 0, 100, '%')}
     ${rangeField('duckingStrength', 'Ducking strength', globalSettings.duckingStrength ?? 40, 0, 100, '%')}
-    <p class="field-help">Percent of BGM volume reduced while SFX are playing.</p>`;
-  ['masterVolume', 'duckingStrength'].forEach(name => {
-    const input = elements.settingsFields.querySelector(`#${name}`);
-    const value = elements.settingsFields.querySelector(`#${name}Value`);
-    input.addEventListener('input', () => { value.textContent = `${input.value}%`; });
-  });
+    <p class="field-help">Percent of BGM volume reduced while SFX are playing.</p>
+    <div class="field install-field">
+      <label for="installAppAction">Install as app</label>
+      <button id="installAppAction" class="button" type="button">Install app</button>
+      <p class="field-help">Add Production Audio to your device for a standalone, app-like window.</p>
+    </div>`;
+  elements.settingsFields.querySelector('#installAppAction').addEventListener('click', installAsApp);
+  ['masterVolume', 'duckingStrength'].forEach(name => bindRangeField(name, '%'));
   elements.settingsModal.hidden = false;
 }
 
@@ -635,6 +763,29 @@ async function saveGlobalSettingsFromForm(event) {
   toast('Global settings saved');
 }
 
+async function installAsApp() {
+  if (deferredInstallPrompt) {
+    const promptEvent = deferredInstallPrompt;
+    deferredInstallPrompt = null;
+    try {
+      await promptEvent.prompt();
+      const choice = await promptEvent.userChoice;
+      if (choice.outcome === 'accepted') toast('Installing Production Audio');
+      else toast('Installation cancelled');
+    } catch (error) {
+      toast(`Could not start installation: ${error.message}`, 'error');
+    }
+    return;
+  }
+
+  if (window.matchMedia('(display-mode: standalone)').matches) {
+    toast('Production Audio is already installed');
+    return;
+  }
+
+  toast('Use your browser menu and choose Install app or Add to Home Screen');
+}
+
 function openOffline() {
   elements.offlineModal.hidden = false;
   refreshOfflineStatus();
@@ -642,6 +793,274 @@ function openOffline() {
 
 function closeOffline() {
   elements.offlineModal.hidden = true;
+}
+
+function openMediaManager() {
+  mediaModalMode = 'manager';
+  mediaEditItem = null;
+  document.querySelector('#mediaTitle').textContent = 'Media Management';
+  elements.newLocalMedia.hidden = false;
+  elements.mediaList.hidden = false;
+  elements.mediaForm.hidden = true;
+  elements.mediaModal.hidden = false;
+  elements.mediaList.innerHTML = '<div class="media-empty">Loading library…</div>';
+  renderMediaList().catch(error => toast(error.message, 'error'));
+}
+
+function openMediaUploadForm() {
+  mediaFormMode = 'upload';
+  mediaEditItem = null;
+  document.querySelector('#mediaTitle').textContent = 'Upload to browser cache';
+  elements.mediaForm.reset();
+  elements.newLocalMedia.hidden = true;
+  elements.mediaCategory.disabled = false;
+  elements.mediaFileField.hidden = false;
+  elements.mediaFile.required = true;
+  elements.saveMediaButton.textContent = 'Upload to cache';
+  elements.mediaForm.hidden = false;
+  updateMediaFormFields();
+  elements.mediaTitleInput.focus();
+}
+
+function openMediaEditor(track, fromTrackSettings = false) {
+  document.querySelector('#mediaTitle').textContent = `Edit ${track.title}`;
+  elements.newLocalMedia.hidden = true;
+  if (fromTrackSettings) {
+    mediaModalMode = 'editor';
+    elements.mediaList.hidden = true;
+  }
+  mediaEditItem = track;
+  mediaFormMode = 'edit';
+  elements.mediaCategory.value = track.category;
+  elements.mediaCategory.disabled = true;
+  elements.mediaFileField.hidden = true;
+  elements.mediaFile.required = false;
+  elements.mediaTitleInput.value = track.title;
+  elements.mediaGroupInput.value = track.group || '';
+  elements.mediaColorInput.value = track.color || '#63bda3';
+  elements.mediaSceneInput.value = track.sceneLabel || '';
+  elements.mediaKeyInput.value = track.key || '';
+  elements.saveMediaButton.textContent = 'Save details';
+  elements.mediaForm.hidden = false;
+  elements.mediaModal.hidden = false;
+  updateMediaFormFields();
+}
+
+function updateMediaFormFields() {
+  const category = elements.mediaCategory.value;
+  elements.mediaSceneField.hidden = category !== 'bgm';
+  elements.mediaKeyField.hidden = category !== 'pad';
+  elements.mediaGroupInput.required = category === 'sfx';
+  elements.mediaSceneInput.required = category === 'bgm';
+  elements.mediaKeyInput.required = category === 'pad';
+  if (category === 'bgm' && mediaFormMode === 'upload' && !elements.mediaSceneInput.value) {
+    elements.mediaSceneInput.value = `SCENE ${library.bgm.length + 1}`;
+  }
+}
+
+function cancelMediaForm() {
+  if (mediaModalMode === 'editor') {
+    closeMedia();
+    return;
+  }
+  elements.mediaForm.hidden = true;
+  mediaFormMode = null;
+  mediaEditItem = null;
+  elements.newLocalMedia.hidden = false;
+  elements.mediaCategory.disabled = false;
+}
+
+function closeMedia() {
+  elements.mediaModal.hidden = true;
+  elements.mediaForm.hidden = true;
+  elements.mediaCategory.disabled = false;
+  mediaFormMode = null;
+  mediaModalMode = null;
+  mediaEditItem = null;
+}
+
+async function renderMediaList() {
+  const items = library.all();
+  if (!items.length) {
+    elements.mediaList.innerHTML = '<div class="media-empty">No library files are available.</div>';
+    return;
+  }
+
+  const statuses = await offline.verifyAll(items);
+  const cachedById = new Map(statuses.map(result => [result.item.id, result.cached]));
+  elements.mediaList.innerHTML = items.map(item => {
+    const cached = cachedById.get(item.id);
+    const categoryName = item.category === 'bgm' ? 'Background song' : item.category === 'pad' ? 'Pad' : 'Effect';
+    const storageState = item.local ? 'Stored in this browser' : cached ? 'Cached in this browser' : 'Hosted · not cached';
+    const group = item.group ? ` · ${item.group}` : '';
+    const index = item.category === 'bgm' ? library.bgm.indexOf(item) : -1;
+    const orderButtons = index < 0 ? '' : `
+      <button class="button" type="button" data-media-action="up" data-media-id="${escapeHtml(item.id)}" aria-label="Move ${escapeHtml(item.title)} up" ${index === 0 ? 'disabled' : ''}>↑</button>
+      <button class="button" type="button" data-media-action="down" data-media-id="${escapeHtml(item.id)}" aria-label="Move ${escapeHtml(item.title)} down" ${index === library.bgm.length - 1 ? 'disabled' : ''}>↓</button>`;
+    const storageButton = item.local
+      ? `<button class="button danger" type="button" data-media-action="remove" data-media-id="${escapeHtml(item.id)}">Remove</button>`
+      : `<button class="button" type="button" data-media-action="unlink" data-media-id="${escapeHtml(item.id)}" ${cached ? '' : 'disabled'}>Unlink cache</button>`;
+    return `
+      <div class="media-item">
+        <div>
+          <span class="media-item-title">${escapeHtml(item.title)}</span>
+          <span class="media-item-meta">${escapeHtml(categoryName + group)} · ${escapeHtml(storageState)}</span>
+        </div>
+        <div class="media-item-actions">
+          ${orderButtons}
+          <button class="button" type="button" data-media-action="edit" data-media-id="${escapeHtml(item.id)}">Edit</button>
+          ${storageButton}
+        </div>
+      </div>`;
+  }).join('');
+}
+
+async function handleMediaListAction(event) {
+  const button = event.target.closest('button[data-media-action]');
+  if (!button) return;
+  const item = library.all().find(track => track.id === button.dataset.mediaId);
+  if (!item) return;
+
+  try {
+    const action = button.dataset.mediaAction;
+    if (action === 'edit') {
+      openMediaEditor(item);
+    } else if (action === 'up' || action === 'down') {
+      await moveBgmItem(item, action === 'up' ? -1 : 1);
+    } else if (action === 'unlink') {
+      if (!confirm(`Unlink the cached copy of "${item.title}" from this browser? The hosted original will not be deleted.`)) return;
+      const removed = await offline.unlink(item);
+      toast(removed ? 'Cached copy unlinked; hosted original is unchanged' : 'No cached copy was found');
+      await renderMediaList();
+      await refreshOfflineStatus();
+    } else if (action === 'remove') {
+      await removeLocalMediaItem(item);
+    }
+  } catch (error) {
+    toast(error.message, 'error');
+  }
+}
+
+async function moveBgmItem(item, direction) {
+  const from = library.bgm.indexOf(item);
+  const to = from + direction;
+  if (from < 0 || to < 0 || to >= library.bgm.length) return;
+  const nextOrder = [...library.bgm];
+  nextOrder.splice(from, 1);
+  nextOrder.splice(to, 0, item);
+  await saveBgmOrder(nextOrder);
+  library.bgm.splice(0, library.bgm.length, ...nextOrder);
+  library.bgm.forEach((track, sortOrder) => { track.sortOrder = sortOrder; });
+  await renderLibrary();
+  await renderMediaList();
+}
+
+function localMediaRecord(item) {
+  const record = {
+    id: item.id,
+    title: item.title,
+    category: item.category,
+    fileName: item.fileName || item.file,
+    blob: item.blob
+  };
+  ['group', 'color', 'sceneLabel', 'key', 'sortOrder'].forEach(key => {
+    if (item[key] !== undefined) record[key] = item[key];
+  });
+  return record;
+}
+
+async function saveMediaForm(event) {
+  event.preventDefault();
+  const form = new FormData(elements.mediaForm);
+  const title = String(form.get('title') || '').trim();
+  const group = String(form.get('group') || '').trim();
+  const color = String(form.get('color') || '#63bda3');
+  const category = mediaFormMode === 'edit' ? mediaEditItem?.category : elements.mediaCategory.value;
+  const sceneLabel = String(form.get('sceneLabel') || '').trim();
+  const key = String(form.get('key') || '').trim();
+
+  try {
+    if (!title) throw new Error('Enter a display name');
+    if (category === 'sfx' && !group) throw new Error('Enter a group for this effect');
+    if (category === 'bgm' && !sceneLabel) throw new Error('Enter a scene label');
+    if (category === 'pad' && !key) throw new Error('Enter the pad key');
+
+    if (mediaFormMode === 'edit' && mediaEditItem) {
+      const item = mediaEditItem;
+      const metadata = { title, group, color };
+      if (item.category === 'bgm') metadata.sceneLabel = sceneLabel;
+      if (item.category === 'pad') metadata.key = key;
+
+      if (item.local) {
+        await saveLocalMedia({ ...localMediaRecord(item), ...metadata });
+      } else {
+        await saveLibraryOverride(item.id, metadata);
+      }
+
+      await reloadLibraryViews();
+      const updatedItem = library.all().find(track => track.id === item.id);
+      if (settingsTarget?.track?.id === item.id) settingsTarget.track = updatedItem;
+      if (mediaModalMode === 'editor') closeMedia();
+      else cancelMediaForm();
+      toast('Media details saved in this browser');
+      return;
+    }
+
+    const file = elements.mediaFile.files[0];
+    if (!file) throw new Error('Choose an audio file to upload');
+    const id = `local-${category}-${crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`}`;
+    const sortOrder = category === 'bgm'
+      ? Math.max(-1, ...library.bgm.map(track => Number(track.sortOrder) || 0)) + 1
+      : undefined;
+    const localItem = {
+      id,
+      category,
+      title,
+      group,
+      color,
+      fileName: file.name,
+      blob: file
+    };
+    if (category === 'bgm') {
+      localItem.sortOrder = sortOrder;
+      localItem.sceneLabel = sceneLabel;
+    }
+    if (category === 'pad') localItem.key = key;
+
+    await saveLocalMedia(localItem);
+    await reloadLibraryViews();
+    elements.mediaForm.reset();
+    elements.mediaForm.hidden = true;
+    mediaFormMode = null;
+    elements.newLocalMedia.hidden = false;
+    toast('Audio uploaded to this browser’s cache only');
+  } catch (error) {
+    toast(error.message || 'Could not save media', 'error');
+  }
+}
+
+async function removeLocalMediaItem(item) {
+  if (!confirm(`Remove "${item.title}" from this browser? This does not affect hosted files.`)) return;
+  if (engine.activeBgm?.id === item.id) await engine.stopBgm(0);
+  if (engine.activeSfx.has(item.id)) await engine.stopSfx(item.id, 0);
+  if (engine.activePad?.id === item.id) await engine.stopPad(0);
+  if (item.category === 'pad') {
+    const selectedPad = await getTrackSettings('selected', 'pad');
+    if (selectedPad.id === item.id) {
+      await saveTrackSettings('selected', 'pad', { id: '', volume: selectedPad.volume ?? 5 });
+    }
+  }
+  await deleteLocalMedia(item.id);
+  await reloadLibraryViews();
+  toast('Uploaded media removed from this browser');
+}
+
+async function reloadLibraryViews() {
+  await library.load();
+  engine.releaseUnusedBuffers(library.all().map(item => item.fileUrl));
+  await renderLibrary();
+  await refreshOfflineStatus();
+  if (mediaModalMode === 'manager') await renderMediaList();
 }
 
 async function downloadCategory(category) {

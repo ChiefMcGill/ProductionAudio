@@ -8,6 +8,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>Production Audio</title>
+  <link rel="icon" type="image/svg+xml" href="assets/icons/icon.svg">
   <link rel="manifest" href="manifest.json">
   <link rel="stylesheet" href="css/style.css">
   <link rel="stylesheet" href="css/layout.css">
@@ -73,6 +74,7 @@
         <div id="settingsFields"></div>
         <div class="modal-actions">
           <button id="stopFromSettingsButton" class="button danger" type="button" hidden>Stop playback</button>
+          <button id="editTrackDetailsButton" class="button" type="button" hidden>Edit details</button>
           <button class="button primary" type="submit">Done</button>
         </div>
       </form>
@@ -90,9 +92,10 @@
         <button class="icon-button close-button" type="button" data-close-offline aria-label="Close offline management">×</button>
       </div>
       <div class="storage-summary">
-        <div><span>Cached audio</span><strong id="cachedSize">Checking…</strong></div>
+        <div><span>Downloaded audio</span><strong id="cachedSize">Checking…</strong></div>
         <div><span>Available</span><strong id="storageAvailable">Browser-dependent</strong></div>
       </div>
+      <p class="field-help offline-note">Browser uploads are stored separately and are not removed when downloaded audio is cleared.</p>
       <div class="offline-actions">
         <button class="button primary" type="button" data-download="all">Download All Audio</button>
         <button class="button" type="button" data-download="bgm">Download BGM</button>
@@ -102,10 +105,66 @@
       <div id="offlineStatus" class="offline-status">Checking cached files…</div>
       <div id="offlineList" class="offline-list"></div>
       <div class="modal-actions">
+        <button id="manageMediaButton" class="button" type="button">Manage media</button>
         <button id="verifyOfflineButton" class="button" type="button">Verify Files</button>
-        <button id="clearAudioButton" class="button danger" type="button">Clear Cached Audio</button>
+        <button id="clearAudioButton" class="button danger" type="button">Clear Downloaded Audio</button>
         <button id="clearAppButton" class="button danger" type="button">Clear Application Cache</button>
       </div>
+    </div>
+  </div>
+
+  <div id="mediaModal" class="modal media-modal" role="dialog" aria-modal="true" aria-labelledby="mediaTitle" hidden>
+    <div class="modal-backdrop" data-close-media></div>
+    <div class="modal-panel media-panel">
+      <div class="modal-heading">
+        <div>
+          <span class="eyebrow">Browser-only library</span>
+          <h2 id="mediaTitle">Media Management</h2>
+        </div>
+        <button class="icon-button close-button" type="button" data-close-media aria-label="Close media management">×</button>
+      </div>
+      <p class="field-help">Uploads and edits are saved only in this browser. They are never sent to GitHub Pages.</p>
+      <button id="newLocalMediaButton" class="button primary" type="button">Upload to cache</button>
+      <form id="mediaForm" class="media-form" hidden>
+        <div class="field">
+          <label for="mediaCategory">Media type</label>
+          <select id="mediaCategory" name="category" required>
+            <option value="sfx">Effect</option>
+            <option value="bgm">Background song</option>
+            <option value="pad">Pad</option>
+          </select>
+        </div>
+        <div id="mediaFileField" class="field">
+          <label for="mediaFile">Audio file</label>
+          <input id="mediaFile" name="file" type="file" accept="audio/*">
+        </div>
+        <div class="field">
+          <label for="mediaTitleInput">Display name</label>
+          <input id="mediaTitleInput" name="title" type="text" maxlength="120" required>
+        </div>
+        <div class="field">
+          <label for="mediaGroupInput">Group</label>
+          <input id="mediaGroupInput" name="group" type="text" maxlength="40" placeholder="Ambience, Wind, Doors…">
+        </div>
+        <div class="field">
+          <label for="mediaColorInput">Card colour</label>
+          <input id="mediaColorInput" name="color" type="color" value="#63bda3">
+        </div>
+        <div id="mediaSceneField" class="field" hidden>
+          <label for="mediaSceneInput">Scene label</label>
+          <input id="mediaSceneInput" name="sceneLabel" type="text" maxlength="40" placeholder="SCENE 1">
+        </div>
+        <div id="mediaKeyField" class="field" hidden>
+          <label for="mediaKeyInput">Pad key</label>
+          <input id="mediaKeyInput" name="key" type="text" maxlength="16" placeholder="A# (Bb)">
+        </div>
+        <div class="modal-actions">
+          <button id="cancelMediaFormButton" class="button" type="button">Cancel</button>
+          <button id="saveMediaButton" class="button primary" type="submit">Upload to cache</button>
+        </div>
+      </form>
+      <h3 class="media-list-heading">Library files</h3>
+      <div id="mediaList" class="media-list"></div>
     </div>
   </div>
 
