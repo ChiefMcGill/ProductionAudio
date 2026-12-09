@@ -20,13 +20,24 @@ export const defaultSfxSettings = Object.freeze({
   trimEnd: null
 });
 
+export const defaultRadioSettings = Object.freeze({
+  radioEnabled: false,
+  radioBgmVolume: 50,
+  radioEffectLevel: 50,
+  radioStaticLevel: 12,
+  radioLowpassFrequency: 3000,
+  radioEqGain: 2,
+  radioFadeSeconds: 3
+});
+
 export const defaultGlobalSettings = Object.freeze({
   crossfade: 2500,
   masterVolume: 100,
   padsMasterVolume: 100,
   effectsMasterVolume: 100,
   bgmMasterVolume: 100,
-  duckingStrength: 40
+  duckingStrength: 40,
+  ...defaultRadioSettings
 });
 
 function openDatabase() {

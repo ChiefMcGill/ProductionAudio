@@ -5,6 +5,7 @@ import { getTrackSettings, saveTrackSettings, getGlobalSettings, saveGlobalSetti
 import { deleteLocalMedia, saveBgmOrder, saveLibraryOverride, saveLocalMedia } from './local-media-store.js';
 
 const elements = {
+  radioEffect: document.querySelector('#radioEffectButton'),
   enableAudio: document.querySelector('#enableAudioButton'),
   connectionStatus: document.querySelector('#connectionStatus'),
   brandMark: document.querySelector('.brand-mark'),
@@ -273,6 +274,27 @@ function updateBgmSeekControl() {
 }
 
 function bindControls() {
+  elements.radioEffect.setAttribute('aria-pressed', String(engine.radioEnabled));
+  elements.radioEffect.addEventListener('click', async () => {
+    if (suppressClick) return;
+    const enabled = !engine.radioEnabled;
+    try {
+      await engine.setRadioEnabled(enabled);
+      globalSettings.radioEnabled = enabled;
+      elements.radioEffect.setAttribute('aria-pressed', String(enabled));
+      try {
+        await saveGlobalSettings(globalSettings);
+      } catch (error) {
+        toast(`Radio effect changed, but could not save settings: ${error.message}`, 'error');
+        return;
+      }
+      toast(enabled ? 'Radio effect enabled' : 'Radio effect disabled');
+    } catch (error) {
+      toast(error.message, 'error');
+    }
+  });
+  bindLongPress(elements.radioEffect, openRadioSettings);
+
   elements.enableAudio.addEventListener('click', async () => {
     try {
       await engine.ensureContext();
@@ -329,6 +351,7 @@ function bindControls() {
   elements.settingsForm.addEventListener('submit', async event => {
     event.preventDefault();
     if (settingsTarget?.category === 'global') await saveGlobalSettingsFromForm(event);
+    else if (settingsTarget?.category === 'radio') await saveRadioSettingsFromForm(event);
     else if (settingsTarget?.category === 'pad') await savePadSettings(event);
     else await saveCurrentSettings(event);
   });
@@ -841,6 +864,52 @@ async function openGlobalSettings() {
   elements.settingsModal.hidden = false;
 }
 
+function openRadioSettings() {
+  settingsTarget = { category: 'radio', settings: globalSettings };
+  elements.editTrackDetails.hidden = true;
+  elements.settingsTitle.textContent = 'Play on radio';
+  elements.settingsEyebrow.textContent = 'Background music effect';
+  elements.stopFromSettings.hidden = true;
+  elements.settingsFields.innerHTML = `
+    ${rangeField('radioBgmVolume', 'BGM level', globalSettings.radioBgmVolume, 0, 100, '%')}
+    ${rangeField('radioEffectLevel', 'Radio effect amount', globalSettings.radioEffectLevel, 0, 100, '%')}
+    ${rangeField('radioStaticLevel', 'Static / noise', globalSettings.radioStaticLevel, 0, 100, '%')}
+    ${rangeField('radioLowpassFrequency', 'Muffle (low-pass)', globalSettings.radioLowpassFrequency, 800, 8000, ' Hz')}
+    ${rangeField('radioEqGain', 'Mid EQ', globalSettings.radioEqGain, -6, 6, ' dB')}
+    ${rangeField('radioFadeSeconds', 'Fade in / out', globalSettings.radioFadeSeconds, 0, 10, ' s')}
+    <p class="field-help">Settings update live while music is playing. The effect fades in and out over the same duration.</p>`;
+  const radioFields = ['radioBgmVolume', 'radioEffectLevel', 'radioStaticLevel', 'radioLowpassFrequency', 'radioEqGain', 'radioFadeSeconds'];
+  radioFields.forEach(name => {
+    const suffix = name === 'radioLowpassFrequency' ? ' Hz' : name === 'radioEqGain' ? ' dB' : name === 'radioFadeSeconds' ? ' s' : '%';
+    bindRangeField(name, suffix);
+    elements.settingsFields.querySelector(`#${name}`).addEventListener('input', () => {
+      radioFields.forEach(field => {
+        globalSettings[field] = Number(elements.settingsFields.querySelector(`#${field}`).value);
+      });
+      engine.setRadioSettings(globalSettings);
+    });
+    elements.settingsFields.querySelector(`#${name}Number`).addEventListener('input', () => {
+      radioFields.forEach(field => {
+        const number = elements.settingsFields.querySelector(`#${field}Number`);
+        if (number.value !== '') globalSettings[field] = Number(number.value);
+      });
+      engine.setRadioSettings(globalSettings);
+    });
+  });
+  elements.settingsModal.hidden = false;
+}
+
+async function saveRadioSettingsFromForm(event) {
+  event.preventDefault();
+  const form = new FormData(elements.settingsForm);
+  ['radioBgmVolume', 'radioEffectLevel', 'radioStaticLevel', 'radioLowpassFrequency', 'radioEqGain', 'radioFadeSeconds']
+    .forEach(name => { globalSettings[name] = Number(form.get(name)); });
+  await saveGlobalSettings(globalSettings);
+  engine.setRadioSettings(globalSettings);
+  closeSettings();
+  toast('Radio effect settings saved');
+}
+
 async function saveGlobalSettingsFromForm(event) {
   event.preventDefault();
   const form = new FormData(elements.settingsForm);
@@ -852,6 +921,7 @@ async function saveGlobalSettingsFromForm(event) {
   };
   await saveGlobalSettings(globalSettings);
   engine.setGlobalSettings(globalSettings);
+  elements.radioEffect.setAttribute('aria-pressed', String(engine.radioEnabled));
   closeSettings();
   toast('Global settings saved');
 }

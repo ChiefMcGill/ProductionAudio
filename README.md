@@ -22,3 +22,7 @@ Example:
 ```
 
 Renaming a file does not reset settings as long as the ID remains unchanged.
+
+## Play on Radio
+
+Use the 📻 button beside the audio control to fade the radio effect on or off for background music. Long-press (or right-click) the button to adjust the BGM level, effect amount, static, muffle, mid EQ, and shared fade duration. Changes to the sound controls are previewed live and saved with **Done**.

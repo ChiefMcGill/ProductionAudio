@@ -1,3 +1,10 @@
+import { defaultRadioSettings } from './settings.js';
+
+function boundedNumber(value, fallback, min, max) {
+  const number = Number(value);
+  return Number.isFinite(number) ? Math.min(max, Math.max(min, number)) : fallback;
+}
+
 export class AudioEngine {
   constructor(globalSettings = {}) {
     this.context = null;
@@ -13,6 +20,8 @@ export class AudioEngine {
     this.duckingStrength = Number.isFinite(duckingStrength)
       ? Math.max(0, Math.min(100, duckingStrength))
       : 40;
+    this.radioSettings = { ...defaultRadioSettings, ...globalSettings };
+    this.radioEnabled = Boolean(this.radioSettings.radioEnabled);
     this.bufferCache = new Map();
     this.loadingBuffers = new Map();
     this.activeBgm = null;
@@ -20,6 +29,13 @@ export class AudioEngine {
     this.previewPlayback = null;
     this.onBgmChanged = null;
     this.onSfxChanged = null;
+    this.radioDryGain = null;
+    this.radioLowpass = null;
+    this.radioEq = null;
+    this.radioWetGain = null;
+    this.radioNoiseGain = null;
+    this.radioNoiseDuckGain = null;
+    this.radioNoiseSource = null;
   }
 
   setGlobalSettings(settings) {
@@ -37,6 +53,8 @@ export class AudioEngine {
     Object.entries(this.channelVolumes).forEach(([channel, volume]) => {
       this.setChannelVolume(channel, volume);
     });
+    this.radioEnabled = Boolean(settings.radioEnabled);
+    this.setRadioSettings(settings);
     this.updateBgmDucking();
   }
 
@@ -51,7 +69,39 @@ export class AudioEngine {
       this.bgmBusGain.gain.value = 1;
       this.bgmMasterGain = this.context.createGain();
       this.bgmMasterGain.gain.value = this.channelVolumes.bgm / 100;
-      this.bgmBusGain.connect(this.bgmMasterGain);
+      this.radioDryGain = this.context.createGain();
+      this.radioDryGain.gain.value = this.radioEnabled ? this.radioSettings.radioBgmVolume / 100 : 1;
+      this.radioLowpass = this.context.createBiquadFilter();
+      this.radioLowpass.type = 'lowpass';
+      this.radioLowpass.frequency.value = this.radioSettings.radioLowpassFrequency;
+      this.radioEq = this.context.createBiquadFilter();
+      this.radioEq.type = 'peaking';
+      this.radioEq.frequency.value = 1400;
+      this.radioEq.Q.value = 0.8;
+      this.radioEq.gain.value = this.radioSettings.radioEqGain;
+      this.radioWetGain = this.context.createGain();
+      this.radioWetGain.gain.value = this.radioEnabled ? this.radioSettings.radioEffectLevel / 100 : 0;
+      this.radioNoiseGain = this.context.createGain();
+      this.radioNoiseGain.gain.value = this.radioEnabled && this.activeBgm ? this.radioSettings.radioStaticLevel / 2000 : 0;
+      this.radioNoiseDuckGain = this.context.createGain();
+      const noiseBuffer = this.context.createBuffer(1, this.context.sampleRate * 2, this.context.sampleRate);
+      const noiseData = noiseBuffer.getChannelData(0);
+      for (let index = 0; index < noiseData.length; index += 1) {
+        noiseData[index] = (Math.random() * 2) - 1;
+      }
+      this.radioNoiseSource = this.context.createBufferSource();
+      this.radioNoiseSource.buffer = noiseBuffer;
+      this.radioNoiseSource.loop = true;
+      this.radioNoiseSource.connect(this.radioNoiseGain);
+      this.radioNoiseGain.connect(this.radioNoiseDuckGain);
+      this.radioNoiseDuckGain.connect(this.bgmMasterGain);
+      this.radioNoiseSource.start();
+      this.bgmBusGain.connect(this.radioDryGain);
+      this.radioDryGain.connect(this.bgmMasterGain);
+      this.bgmBusGain.connect(this.radioLowpass);
+      this.radioLowpass.connect(this.radioEq);
+      this.radioEq.connect(this.radioWetGain);
+      this.radioWetGain.connect(this.bgmMasterGain);
       this.bgmMasterGain.connect(this.masterGain);
       this.sfxMasterGain = this.context.createGain();
       this.sfxMasterGain.gain.value = this.channelVolumes.effects / 100;
@@ -94,6 +144,44 @@ export class AudioEngine {
       gainNode.gain.setValueAtTime(gainNode.gain.value, now);
       gainNode.gain.linearRampToValueAtTime(volume / 100, now + 0.05);
     }
+  }
+
+  setRadioSettings(settings) {
+    this.radioSettings = {
+      radioBgmVolume: boundedNumber(settings.radioBgmVolume, defaultRadioSettings.radioBgmVolume, 0, 100),
+      radioEffectLevel: boundedNumber(settings.radioEffectLevel, defaultRadioSettings.radioEffectLevel, 0, 100),
+      radioStaticLevel: boundedNumber(settings.radioStaticLevel, defaultRadioSettings.radioStaticLevel, 0, 100),
+      radioLowpassFrequency: boundedNumber(settings.radioLowpassFrequency, defaultRadioSettings.radioLowpassFrequency, 800, 8000),
+      radioEqGain: boundedNumber(settings.radioEqGain, defaultRadioSettings.radioEqGain, -6, 6),
+      radioFadeSeconds: boundedNumber(settings.radioFadeSeconds, defaultRadioSettings.radioFadeSeconds, 0, 10)
+    };
+    if (!this.context) return;
+
+    const now = this.context.currentTime;
+    this.radioLowpass.frequency.setTargetAtTime(this.radioSettings.radioLowpassFrequency, now, 0.05);
+    this.radioEq.gain.setTargetAtTime(this.radioSettings.radioEqGain, now, 0.05);
+    this.updateRadioMix(0.1);
+  }
+
+  async setRadioEnabled(enabled) {
+    await this.ensureContext();
+    this.radioEnabled = Boolean(enabled);
+    this.updateRadioMix(this.radioSettings.radioFadeSeconds);
+  }
+
+  updateRadioMix(durationSeconds) {
+    if (!this.context || !this.radioDryGain) return;
+    const now = this.context.currentTime;
+    const duration = Math.max(0, Number(durationSeconds) || 0);
+    const ramp = (parameter, target) => {
+      parameter.cancelScheduledValues(now);
+      parameter.setValueAtTime(parameter.value, now);
+      if (duration > 0) parameter.linearRampToValueAtTime(target, now + duration);
+      else parameter.setValueAtTime(target, now);
+    };
+    ramp(this.radioDryGain.gain, this.radioEnabled ? this.radioSettings.radioBgmVolume / 100 : 1);
+    ramp(this.radioWetGain.gain, this.radioEnabled ? this.radioSettings.radioEffectLevel / 100 : 0);
+    ramp(this.radioNoiseGain.gain, this.radioEnabled && this.activeBgm ? this.radioSettings.radioStaticLevel / 2000 : 0);
   }
 
   async loadBuffer(fileUrl) {
@@ -276,6 +364,9 @@ export class AudioEngine {
     this.bgmBusGain.gain.cancelScheduledValues(now);
     this.bgmBusGain.gain.setValueAtTime(this.bgmBusGain.gain.value, now);
     this.bgmBusGain.gain.linearRampToValueAtTime(target, now + 0.12);
+    this.radioNoiseDuckGain.gain.cancelScheduledValues(now);
+    this.radioNoiseDuckGain.gain.setValueAtTime(this.radioNoiseDuckGain.gain.value, now);
+    this.radioNoiseDuckGain.gain.linearRampToValueAtTime(target, now + 0.12);
   }
 
   async startPad(track, volumePercent = 5) {
@@ -377,11 +468,13 @@ export class AudioEngine {
       playDuration,
       loop: source.loop
     };
+    this.updateRadioMix(0.1);
     this.updatePadMix();
 
     source.onended = () => {
       if (this.activeBgm?.source === source) {
         this.activeBgm = null;
+        this.updateRadioMix(0.1);
         this.updatePadMix();
         this.onBgmChanged?.(null);
       }
@@ -435,6 +528,7 @@ export class AudioEngine {
     source.onended = () => {
       if (this.activeBgm === playback && playback.source === source) {
         this.activeBgm = null;
+        this.updateRadioMix(0.1);
         this.updatePadMix();
         this.onBgmChanged?.(null);
       }
