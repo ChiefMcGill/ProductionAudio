@@ -25,8 +25,9 @@
         </div>
       </div>
       <div class="topbar-actions">
-        <button id="enableAudioButton" class="button primary" type="button">Enable Audio</button>
+        <button id="enableAudioButton" class="icon-button audio-toggle" type="button" aria-label="Enable audio" title="Enable audio">🔇︎</button>
         <button id="offlineButton" class="icon-button" type="button" aria-label="Offline management" title="Offline management">↓</button>
+        <button id="masterVolumesButton" class="icon-button" type="button" aria-label="Master volumes" aria-controls="mixerSidebar" aria-expanded="false" title="Master volumes">☷</button>
         <button id="globalSettingsButton" class="icon-button" type="button" aria-label="Global settings" title="Global settings">⚙</button>
       </div>
     </header>
@@ -44,6 +45,11 @@
             <button id="nextBgmButton" class="transport-button" type="button" aria-label="Next track">›</button>
           </div>
         </div>
+        <div class="bgm-seek">
+          <span id="bgmElapsed" class="bgm-seek-time">0:00</span>
+          <input id="bgmSeekRange" type="range" min="0" max="1" step="0.01" value="0" aria-label="Background music playhead" disabled>
+          <span id="bgmDuration" class="bgm-seek-time">0:00</span>
+        </div>
         <div id="bgmList" class="bgm-list" role="list"></div>
       </section>
 
@@ -59,6 +65,31 @@
       </section>
     </main>
   </div>
+
+  <button id="mixerBackdrop" class="mixer-backdrop" type="button" aria-label="Close master volume controls" hidden></button>
+  <aside id="mixerSidebar" class="mixer-sidebar" aria-labelledby="mixerTitle" hidden>
+    <div class="mixer-heading">
+      <div>
+        <span class="eyebrow">Output levels</span>
+        <h2 id="mixerTitle">Master volumes</h2>
+      </div>
+      <button id="closeMixerButton" class="icon-button" type="button" aria-label="Close master volume controls">×</button>
+    </div>
+    <div class="mixer-controls">
+      <div class="field mixer-strip">
+        <label for="padsMasterVolume">Pads <strong id="padsMasterVolumeValue">100%</strong></label>
+        <input id="padsMasterVolume" data-master-channel="pads" type="range" min="0" max="100" step="1" value="100">
+      </div>
+      <div class="field mixer-strip">
+        <label for="effectsMasterVolume">Effects <strong id="effectsMasterVolumeValue">100%</strong></label>
+        <input id="effectsMasterVolume" data-master-channel="effects" type="range" min="0" max="100" step="1" value="100">
+      </div>
+      <div class="field mixer-strip">
+        <label for="bgmMasterVolume">Background Music <strong id="bgmMasterVolumeValue">100%</strong></label>
+        <input id="bgmMasterVolume" data-master-channel="bgm" type="range" min="0" max="100" step="1" value="100">
+      </div>
+    </div>
+  </aside>
 
   <div id="settingsModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle" hidden>
     <div class="modal-backdrop" data-close-modal></div>

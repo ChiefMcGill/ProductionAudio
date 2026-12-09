@@ -3,6 +3,11 @@ export class AudioEngine {
     this.context = null;
     this.masterGain = null;
     this.masterVolume = globalSettings.masterVolume ?? 100;
+    this.channelVolumes = {
+      pads: globalSettings.padsMasterVolume ?? 100,
+      effects: globalSettings.effectsMasterVolume ?? 100,
+      bgm: globalSettings.bgmMasterVolume ?? 100
+    };
     this.globalCrossfade = globalSettings.crossfade ?? 2500;
     const duckingStrength = Number(globalSettings.duckingStrength ?? 40);
     this.duckingStrength = Number.isFinite(duckingStrength)
@@ -23,7 +28,15 @@ export class AudioEngine {
     this.duckingStrength = Number.isFinite(duckingStrength)
       ? Math.max(0, Math.min(100, duckingStrength))
       : 40;
+    this.channelVolumes = {
+      pads: settings.padsMasterVolume ?? 100,
+      effects: settings.effectsMasterVolume ?? 100,
+      bgm: settings.bgmMasterVolume ?? 100
+    };
     this.setMasterVolume(settings.masterVolume ?? 100);
+    Object.entries(this.channelVolumes).forEach(([channel, volume]) => {
+      this.setChannelVolume(channel, volume);
+    });
     this.updateBgmDucking();
   }
 
@@ -36,10 +49,19 @@ export class AudioEngine {
       this.masterGain.gain.value = this.masterVolume / 100;
       this.bgmBusGain = this.context.createGain();
       this.bgmBusGain.gain.value = 1;
-      this.bgmBusGain.connect(this.masterGain);
+      this.bgmMasterGain = this.context.createGain();
+      this.bgmMasterGain.gain.value = this.channelVolumes.bgm / 100;
+      this.bgmBusGain.connect(this.bgmMasterGain);
+      this.bgmMasterGain.connect(this.masterGain);
+      this.sfxMasterGain = this.context.createGain();
+      this.sfxMasterGain.gain.value = this.channelVolumes.effects / 100;
+      this.sfxMasterGain.connect(this.masterGain);
       this.padGain = this.context.createGain();
       this.padGain.gain.value = 0;
-      this.padGain.connect(this.masterGain);
+      this.padMasterGain = this.context.createGain();
+      this.padMasterGain.gain.value = this.channelVolumes.pads / 100;
+      this.padGain.connect(this.padMasterGain);
+      this.padMasterGain.connect(this.masterGain);
       this.masterGain.connect(this.context.destination);
     }
     if (this.context.state === 'suspended') await this.context.resume();
@@ -53,6 +75,24 @@ export class AudioEngine {
       this.masterGain.gain.cancelScheduledValues(now);
       this.masterGain.gain.setValueAtTime(this.masterGain.gain.value, now);
       this.masterGain.gain.linearRampToValueAtTime(this.masterVolume / 100, now + 0.05);
+    }
+  }
+
+  setChannelVolume(channel, percent) {
+    if (!Object.prototype.hasOwnProperty.call(this.channelVolumes, channel)) return;
+    const volume = Math.max(0, Math.min(100, Number(percent)));
+    if (!Number.isFinite(volume)) return;
+    this.channelVolumes[channel] = volume;
+    const gainNode = channel === 'pads'
+      ? this.padMasterGain
+      : channel === 'effects'
+        ? this.sfxMasterGain
+        : this.bgmMasterGain;
+    if (this.context && gainNode) {
+      const now = this.context.currentTime;
+      gainNode.gain.cancelScheduledValues(now);
+      gainNode.gain.setValueAtTime(gainNode.gain.value, now);
+      gainNode.gain.linearRampToValueAtTime(volume / 100, now + 0.05);
     }
   }
 
@@ -102,10 +142,24 @@ export class AudioEngine {
 
     const duration = playback.playDuration;
     if (!duration) return null;
+    if (bgm) {
+      const position = this.getBgmPosition(bgm);
+      return position === null ? null : (position - bgm.trimStart) / duration;
+    }
     const elapsed = Math.max(0, this.context.currentTime - playback.startedAt);
     return playback.loop
       ? (elapsed % duration) / duration
-      : Math.min(1, elapsed / duration);
+      : Math.min(1, elapsed / (playback.totalPlayDuration ?? duration));
+  }
+
+  getBgmPosition(playback = this.activeBgm) {
+    if (!this.context || !playback) return null;
+    const elapsed = Math.max(0, this.context.currentTime - playback.startedAt);
+    const start = playback.positionOffset ?? playback.trimStart;
+    if (playback.loop) {
+      return playback.trimStart + ((start - playback.trimStart + elapsed) % playback.playDuration);
+    }
+    return Math.min(playback.trimEnd, start + elapsed);
   }
 
   getPreviewProgress() {
@@ -152,7 +206,7 @@ export class AudioEngine {
     source.buffer = buffer;
     gain.gain.setValueAtTime(Math.max(0, Math.min(1, Number(volume) / 100)), now);
     source.connect(gain);
-    gain.connect(this.masterGain);
+    gain.connect(track.category === 'bgm' ? this.bgmMasterGain : this.sfxMasterGain);
 
     const playback = {
       source,
@@ -163,6 +217,7 @@ export class AudioEngine {
       trimEnd,
       position: start,
       startedAt: now,
+      positionOffset: start,
       volume
     };
     this.previewPlayback = playback;
@@ -316,6 +371,7 @@ export class AudioEngine {
       gain,
       settings,
       startedAt: now,
+      positionOffset: trimStart,
       trimStart,
       trimEnd,
       playDuration,
@@ -331,6 +387,59 @@ export class AudioEngine {
       }
     };
     this.onBgmChanged?.(track.id);
+  }
+
+  async seekBgm(position, fadeDuration = this.globalCrossfade) {
+    const playback = this.activeBgm;
+    if (!playback) return;
+    await this.ensureContext();
+
+    const now = this.context.currentTime;
+    const start = Math.min(
+      playback.trimEnd - 0.01,
+      Math.max(playback.trimStart, Number(position) || playback.trimStart)
+    );
+    const fadeSeconds = Math.max(0, Number(fadeDuration) || 0) / 1000;
+    const oldSource = playback.source;
+    playback.gain.gain.cancelScheduledValues(now);
+    playback.gain.gain.setValueAtTime(playback.gain.gain.value, now);
+    if (fadeSeconds > 0) {
+      playback.gain.gain.linearRampToValueAtTime(0, now + fadeSeconds);
+      oldSource.stop(now + fadeSeconds + 0.05);
+    } else {
+      playback.gain.gain.setValueAtTime(0, now);
+      oldSource.stop(now);
+    }
+
+    const source = this.context.createBufferSource();
+    const gain = this.context.createGain();
+    source.buffer = playback.source.buffer;
+    source.loop = playback.loop;
+    if (source.loop) {
+      source.loopStart = playback.trimStart;
+      source.loopEnd = playback.trimEnd;
+    }
+    const target = Math.max(0, Math.min(1, Number(playback.settings.volume ?? 80) / 100));
+    gain.gain.setValueAtTime(0, now);
+    if (fadeSeconds > 0) gain.gain.linearRampToValueAtTime(target, now + fadeSeconds);
+    else gain.gain.setValueAtTime(target, now);
+    source.connect(gain);
+    gain.connect(this.bgmBusGain);
+    if (source.loop) source.start(now, start);
+    else source.start(now, start, playback.trimEnd - start);
+
+    playback.source = source;
+    playback.gain = gain;
+    playback.startedAt = now;
+    playback.positionOffset = start;
+    source.onended = () => {
+      if (this.activeBgm === playback && playback.source === source) {
+        this.activeBgm = null;
+        this.updatePadMix();
+        this.onBgmChanged?.(null);
+      }
+    };
+    this.onBgmChanged?.(playback.id);
   }
 
   async toggleBgm(track, settings) {
@@ -396,7 +505,7 @@ export class AudioEngine {
       if (fadeIn > 0) gain.gain.linearRampToValueAtTime(target, now + fadeIn);
       else gain.gain.setValueAtTime(target, now);
       source.connect(gain);
-      gain.connect(this.masterGain);
+      gain.connect(this.sfxMasterGain);
       source.start(now, trimStart);
       sources.push(source);
       gains.push(gain);
@@ -416,7 +525,7 @@ export class AudioEngine {
           gain.gain.setValueAtTime(target, startAt + playableDuration);
         }
         source.connect(gain);
-        gain.connect(this.masterGain);
+        gain.connect(this.sfxMasterGain);
         source.start(startAt, trimStart, playableDuration);
         source.stop(startAt + playableDuration + 0.02);
         sources.push(source);
@@ -433,6 +542,7 @@ export class AudioEngine {
       trimStart,
       trimEnd,
       playDuration: playableDuration,
+      totalPlayDuration: repeatCount === -1 ? playableDuration : playableDuration * repeatCount,
       loop: repeatCount === -1
     };
     this.activeSfx.set(track.id, group);

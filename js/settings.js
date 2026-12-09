@@ -23,6 +23,9 @@ export const defaultSfxSettings = Object.freeze({
 export const defaultGlobalSettings = Object.freeze({
   crossfade: 2500,
   masterVolume: 100,
+  padsMasterVolume: 100,
+  effectsMasterVolume: 100,
+  bgmMasterVolume: 100,
   duckingStrength: 40
 });
 

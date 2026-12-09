@@ -1,4 +1,4 @@
-const APP_CACHE = 'production-audio-app-v7';
+const APP_CACHE = 'production-audio-app-v9';
 const AUDIO_CACHE = 'production-audio-files-v1';
 
 const APP_FILES = [

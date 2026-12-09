@@ -14,6 +14,13 @@ const elements = {
   previousBgm: document.querySelector('#previousBgmButton'),
   stopBgm: document.querySelector('#stopBgmButton'),
   nextBgm: document.querySelector('#nextBgmButton'),
+  bgmSeekRange: document.querySelector('#bgmSeekRange'),
+  bgmElapsed: document.querySelector('#bgmElapsed'),
+  bgmDuration: document.querySelector('#bgmDuration'),
+  masterVolumesButton: document.querySelector('#masterVolumesButton'),
+  mixerSidebar: document.querySelector('#mixerSidebar'),
+  mixerBackdrop: document.querySelector('#mixerBackdrop'),
+  closeMixer: document.querySelector('#closeMixerButton'),
   settingsModal: document.querySelector('#settingsModal'),
   settingsTitle: document.querySelector('#settingsTitle'),
   settingsEyebrow: document.querySelector('#settingsEyebrow'),
@@ -59,6 +66,7 @@ const offline = new OfflineManager(library);
 let settingsTarget = null;
 let suppressClick = false;
 let playbackProgressTimer = null;
+let bgmSeekInProgress = false;
 let previewProgressTimer = null;
 let previewSeeking = false;
 let deferredInstallPrompt = null;
@@ -173,14 +181,13 @@ async function renderLibrary() {
       card.style.setProperty('--sfx-color', track.color || '#83a9d4');
       card.setAttribute('role', 'listitem');
       card.innerHTML = `
-        <span class="sfx-color-bar" aria-hidden="true"></span>
+        <span class="sfx-color-bar" aria-hidden="true"><span class="sfx-color-fill"></span></span>
         <div class="sfx-playback" role="button" tabindex="0" aria-label="Play or stop ${escapeHtml(track.title)}">
           <span class="sfx-group">${escapeHtml(track.group || 'Effect')}</span>
           <span class="sfx-name">${escapeHtml(track.title)}</span>
         </div>
         <button class="sfx-settings" type="button" aria-label="Open settings for ${escapeHtml(track.title)}">Settings · ${settings.loop ? 'LOOP' : `${settings.repeatCount}×`}</button>
-        <span class="sfx-state">STOPPED</span>
-        <span class="card-progress" aria-hidden="true"><span class="card-progress-fill"></span></span>`;
+        <span class="sfx-state">STOPPED</span>`;
 
       const playback = card.querySelector('.sfx-playback');
       bindLongPress(playback, () => openTrackSettings(track, 'sfx'));
@@ -223,9 +230,14 @@ function updatePlaybackIndicators() {
     button.classList.toggle('active', active);
     const state = button.querySelector('.sfx-state');
     if (state) state.textContent = active ? 'PLAYING' : 'STOPPED';
-    const fill = button.querySelector('.card-progress-fill');
-    if (fill) fill.style.width = `${(engine.getTrackProgress(button.dataset.trackId) ?? 0) * 100}%`;
+    const fill = button.querySelector('.sfx-color-fill');
+    const progress = active ? engine.getTrackProgress(button.dataset.trackId) ?? 0 : 0;
+    if (fill) {
+      fill.style.width = `${100 - (progress * 100)}%`;
+      fill.style.marginLeft = `${progress * 100}%`;
+    }
   });
+  updateBgmSeekControl();
   elements.activeSfxCount.textContent = `${engine.activeSfx.size} playing`;
 
   const hasActivePlayback = Boolean(engine.activeBgm || engine.activeSfx.size);
@@ -237,12 +249,37 @@ function updatePlaybackIndicators() {
   }
 }
 
+function updateBgmSeekControl() {
+  const playback = engine.activeBgm;
+  const range = elements.bgmSeekRange;
+  range.disabled = !playback;
+  if (!playback) {
+    range.min = '0';
+    range.max = '1';
+    range.value = '0';
+    elements.bgmElapsed.textContent = '0:00';
+    elements.bgmDuration.textContent = '0:00';
+    return;
+  }
+
+  range.min = String(playback.trimStart);
+  range.max = String(playback.trimEnd);
+  if (!bgmSeekInProgress) {
+    const position = engine.getBgmPosition();
+    range.value = String(position ?? playback.trimStart);
+    elements.bgmElapsed.textContent = formatTime(position ?? playback.trimStart);
+  }
+  elements.bgmDuration.textContent = formatTime(playback.trimEnd);
+}
+
 function bindControls() {
   elements.enableAudio.addEventListener('click', async () => {
     try {
       await engine.ensureContext();
-      elements.enableAudio.textContent = 'Audio Enabled';
+      elements.enableAudio.textContent = '🔊︎';
       elements.enableAudio.disabled = true;
+      elements.enableAudio.setAttribute('aria-label', 'Audio enabled');
+      elements.enableAudio.title = 'Audio enabled';
       toast('Audio output enabled');
     } catch (error) { toast(error.message, 'error'); }
   });
@@ -250,6 +287,44 @@ function bindControls() {
   elements.previousBgm.addEventListener('click', () => playAdjacentBgm(-1));
   elements.nextBgm.addEventListener('click', () => playAdjacentBgm(1));
   elements.stopBgm.addEventListener('click', () => engine.stopBgm().catch(error => toast(error.message, 'error')));
+  elements.bgmSeekRange.addEventListener('pointerdown', () => { bgmSeekInProgress = true; });
+  elements.bgmSeekRange.addEventListener('pointerup', () => {
+    window.setTimeout(() => { bgmSeekInProgress = false; }, 0);
+  });
+  elements.bgmSeekRange.addEventListener('keydown', () => { bgmSeekInProgress = true; });
+  elements.bgmSeekRange.addEventListener('keyup', () => {
+    window.setTimeout(() => { bgmSeekInProgress = false; }, 0);
+  });
+  elements.bgmSeekRange.addEventListener('input', () => {
+    elements.bgmElapsed.textContent = formatTime(Number(elements.bgmSeekRange.value));
+  });
+  elements.bgmSeekRange.addEventListener('change', () => {
+    const position = Number(elements.bgmSeekRange.value);
+    bgmSeekInProgress = false;
+    engine.seekBgm(position, globalSettings.crossfade)
+      .catch(error => toast(error.message, 'error'));
+  });
+  elements.masterVolumesButton.addEventListener('click', openMixer);
+  elements.closeMixer.addEventListener('click', closeMixer);
+  elements.mixerBackdrop.addEventListener('click', closeMixer);
+  document.querySelectorAll('[data-master-channel]').forEach(input => {
+    const channel = input.dataset.masterChannel;
+    const value = document.querySelector(`#${input.id}Value`);
+    input.value = String(globalSettings[`${channel}MasterVolume`] ?? 100);
+    value.textContent = `${input.value}%`;
+    input.addEventListener('input', () => {
+      value.textContent = `${input.value}%`;
+      globalSettings[`${channel}MasterVolume`] = Number(input.value);
+      engine.setChannelVolume(channel, input.value);
+    });
+    input.addEventListener('change', async () => {
+      try {
+        await saveGlobalSettings(globalSettings);
+      } catch (error) {
+        toast(`Could not save master volume: ${error.message}`, 'error');
+      }
+    });
+  });
 
   elements.settingsForm.addEventListener('submit', async event => {
     event.preventDefault();
@@ -271,6 +346,9 @@ function bindControls() {
   elements.mediaCategory.addEventListener('change', updateMediaFormFields);
   elements.mediaList.addEventListener('click', handleMediaListAction);
   document.querySelectorAll('[data-close-media]').forEach(button => button.addEventListener('click', closeMedia));
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !elements.mixerSidebar.hidden) closeMixer();
+  });
 
   document.querySelectorAll('[data-download]').forEach(button => {
     button.addEventListener('click', () => downloadCategory(button.dataset.download));
@@ -299,6 +377,20 @@ function bindControls() {
     }
     else await engine.stopSfx(settingsTarget.track.id, settingsTarget.settings.fadeOut);
   });
+}
+
+function openMixer() {
+  elements.mixerSidebar.hidden = false;
+  elements.mixerBackdrop.hidden = false;
+  elements.masterVolumesButton.setAttribute('aria-expanded', 'true');
+  elements.closeMixer.focus();
+}
+
+function closeMixer() {
+  elements.mixerSidebar.hidden = true;
+  elements.mixerBackdrop.hidden = true;
+  elements.masterVolumesButton.setAttribute('aria-expanded', 'false');
+  elements.masterVolumesButton.focus();
 }
 
 async function playAdjacentBgm(direction) {
@@ -753,6 +845,7 @@ async function saveGlobalSettingsFromForm(event) {
   event.preventDefault();
   const form = new FormData(elements.settingsForm);
   globalSettings = {
+    ...globalSettings,
     crossfade: Number(form.get('crossfade')),
     masterVolume: Number(form.get('masterVolume')),
     duckingStrength: Number(form.get('duckingStrength'))

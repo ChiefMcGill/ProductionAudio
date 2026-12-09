@@ -2,43 +2,48 @@
   "bgm": [
     {
       "id": "bgm-001",
-      "title": "It's Christmas Time Again - Chris Tomlin",
-      "file": "audio/bgm/01 - It's Christmas Time Again - Chris Tomlin.mp3"
+      "title": "Carol of the Bells",
+      "file": "audio/bgm/01 Carol Of The Bells.mp3"
     },
     {
       "id": "bgm-002",
-      "title": "Noel - Chris Tomlin & Lauren Daigle",
-      "file": "audio/bgm/02 Noel - Chris Tomlin & Lauren Daigle.mp3"
+      "title": "Noel",
+      "file": "audio/bgm/02  Noel.mp3"
     },
     {
       "id": "bgm-003",
-      "title": "O Little Town of Bethlehem - Instrumental",
-      "file": "audio/bgm/03 O Little Town of Bethlehem - Instrumental.mp3"
+      "title": "O Little Town of Bethlehem",
+      "file": "audio/bgm/03 O Little Town of Bethlehem.mp3"
     },
     {
       "id": "bgm-004",
-      "title": "Away in A Manger - Mavric City",
-      "file": "audio/bgm/04 Away in A Manger - Mavric City.mp3"
+      "title": "Away in a Manger",
+      "file": "audio/bgm/04 Away in a Manger.mp3"
     },
     {
       "id": "bgm-005",
-      "title": "Angels We Have Heard on High - Maverick City",
-      "file": "audio/bgm/05 Angels We Have Heard on High - Maverick City.mp3"
+      "title": "Angels We Have Heard on High",
+      "file": "audio/bgm/05 Angels We Have Heard on High.mp3"
     },
     {
       "id": "bgm-006",
-      "title": "How Many Kings Downhere",
-      "file": "audio/bgm/06 How Many Kings Downhere.mp3"
+      "title": "We Three Kings",
+      "file": "audio/bgm/06 We Three Kings.mp3"
     },
     {
       "id": "bgm-007",
-      "title": "Living Hope - Phil Wickham",
-      "file": "audio/bgm/07 Living Hope - Phil Wickham.mp3"
+      "title": "Goodness of God",
+      "file": "audio/bgm/07 Goodness Of God.mp3"
     },
     {
       "id": "bgm-008",
-      "title": "Joy To The World - Gateway Worship",
-      "file": "audio/bgm/08 Joy To The World - Gateway Worship.mp3"
+      "title": "Joy to the World",
+      "file": "audio/bgm/08 Joy to the World.mp3"
+    },
+    {
+      "id": "bgm-009",
+      "title": "Joy to the World",
+      "file": "audio/bgm/Joy to the World - Instrumental Christmas Music ｜ Orchestra.mp3"
     }
   ],
   "sfx": [
